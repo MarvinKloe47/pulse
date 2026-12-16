@@ -41,3 +41,48 @@ Alle acht Annahmen sind geprüft und umgesetzt. Der vollständige tatsächliche 
 ## Integrierte Anwendung und Tests
 
 Ab Projektstamm `npm start`, dann http://localhost:5174/. Das ist die echte UI mit echtem Store und ohne Fixtures. `tests/ui/dev.html` bleibt ausdrücklich der isolierte Mock. `npm run test:browser` prüft beide getrennt in Chromium und WebKit, darunter den vollständigen echten Tag, Persistenz, Export/Import, Fehler, Textgröße und Tagesgrenzen. Kein produktives Deployment.
+
+## Training-Redesign (feature/pulse-training-redesign)
+
+Basis: `integration/pulse-1` @ `ddcca4d`. Geändert sind nur Frontend-Dateien unter `dist/ui/` und `tests/ui/`, dazu drei Zeilen im Trainingsablauf von `tests/browser/integration.spec.js`. Store, `dist/main.js` und `dist/index.html` sind unverändert.
+
+- Navigation mit Icons. **Training** ist ein eigener Punkt; die aktive Einheit gehört dazu.
+- Dashboard: Wasser und Protein stehen nebeneinander. Bei sehr großer Schrift rutschen sie automatisch untereinander, und die Navigation zeigt dann nur Icons; der Name bleibt im `aria-label`.
+- Trainingsübersicht (`views-movement.js`):
+  - Farbige Kacheln für die gewählten Sportarten, Physio, Ruhetag und „Sportart hinzufügen“.
+  - Bereiche „Training fortsetzen“, „Meine Trainingsvorlagen“ (horizontal), „Zuletzt trainiert“ und eine Wochenübersicht mit den Minuten aus den Snapshots.
+- Übungsbibliothek als Vollbild-Sheet (`views-library.js`):
+  - Live-Suche, Muskelgruppen und Geräte als Chipreihen (je ein Tab-Stopp, Pfeiltasten).
+  - Favoriten und „Zuletzt verwendet“.
+  - Mehrfachauswahl mit festem Button „N Übungen hinzufügen“.
+  - Eigene Übungen mit Duplikatprüfung.
+  - Vorschläge aus `exercise-catalog.js` werden erst beim Hinzufügen einmalig per `EXERCISE_SAVE` (ID `cat-…`) in die Bibliothek geschrieben.
+- Aktives Training (`views-session.js`):
+  - Einklappbare Übungskarten mit Illustration und „Zuletzt“-Werten.
+  - Satzzeilen mit Satznummer (antippen schaltet Aufwärmsatz um), Vorher-Spalte, kg, Wiederholungen und animiertem Haken. Leere Felder übernehmen beim Abhaken die letzten Werte.
+  - Optionaler automatischer Pausentimer (±15 s, überspringen).
+  - Drei-Punkte-Menüs für Übung (Reihenfolge, Pause, Seite, Satz löschen, entfernen) und Training (Notiz, Sportart, Timer, später, verwerfen).
+  - Abschluss-Sheet mit Dauer und Vorlage, danach eine Feier mit Pip, XP aus `xpDelta` und Kennzahlen der Einheit.
+- Animationen: federnde Sheets und Buttons, gleitende Fortschrittsbalken, Haken-Zeichnung, Konfetti. Profil-Schalter oder Systemeinstellung „Bewegung reduzieren“ schalten alles ab; statt der Feier erscheint eine ruhige Meldung.
+- Profil: neue Karte **Speicherort** mit „Lokaler Modus“ und „Supabase“. Der Wechsel lädt mit `?mode=local|supabase` neu. Das Kennzeichen „Nur auf diesem Gerät“ bleibt oben, weil der Releasevertrag es dauerhaft verlangt.
+
+### Screenshots
+
+```
+node tests/ui/screenshots.mjs
+```
+
+Erzeugt `tests/ui/screenshots/{320,390,430}/01…15-*.png` (Mock, fiktive Daten, 2× Pixeldichte, mobiles Chromium). Das Skript bricht ab, wenn eine Ansicht horizontal überläuft. Es braucht Playwright aus den Dev-Abhängigkeiten.
+
+### Fehlende Schnittstellen (für Codex)
+
+1. **Favoriten**: Der Store hat dafür kein Feld. Die UI hält sie pro Konto nur im Arbeitsspeicher, nach dem Neuladen sind sie weg. Vorschlag: `profile.favoriteExerciseIds` oder `exercise.favorite`, gespeichert über `EXERCISE_SAVE`.
+2. **Übungsbilder**: `exercise` hat kein Bildfeld. Bis dahin zeigt die UI für jede Übung eine Illustration der Muskelgruppe. Vorschlag: optional `exercise.image` als lokaler Asset-Schlüssel, keine externen URLs.
+3. **Muskelgruppe**: Sie wird aus dem Freitext `area` abgeleitet (`groupOf` in `art.js`). Vorschlag: ein festes Feld `muscleGroup` mit Werten wie `chest|back|legs|…`.
+4. **Übungskatalog**: Er liegt bisher in der UI. Falls der Core einen eigenen Katalog liefern soll, braucht es `store.exerciseCatalog()`. Die IDs `cat-…` sind stabil gewählt.
+5. **Pausentimer**: Die Pause pro Übung nutzt das vorhandene Blockfeld `pause` und wandert in Vorlagen mit. Ob der Timer automatisch startet und der Standardwert 90 s gelten nur in der UI. Vorschlag: `profile.restTimer {auto, defaultSec}`.
+6. **Moduswahl**: `dist/main.js` wertet `?mode=` auf `ddcca4d` noch nicht aus. Codex' offener Stand im Integrationsordner tut es. Beim Zusammenführen sollte die Leiste `#storage-mode` aus `dist/index.html` entfallen, weil die Auswahl jetzt im Profil sitzt.
+
+### Hinweis zu Browsertests
+
+`playwright.config.js` nutzt einen laufenden Server auf Port 5174 weiter (`reuseExistingServer`). Läuft dort schon der Server eines anderen Arbeitsordners, testet Playwright dessen Stand. Für isolierte Läufe deshalb einen freien Port verwenden.

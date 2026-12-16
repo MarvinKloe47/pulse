@@ -283,7 +283,22 @@ for (const width of [320, 390, 430]) {
       await click('plus-water');
       problems.push(...checkLayout(doc).map(p => 'sheet: ' + p));
       await click('sheet-cancel');
-      for (const v of ['week', 'shelf', 'profile']) { await click('nav-' + v); problems.push(...checkLayout(doc).map(p => `${v}: ` + p)); }
+      for (const v of ['week', 'shelf', 'profile', 'move']) { await click('nav-' + v); problems.push(...checkLayout(doc).map(p => `${v}: ` + p)); }
+      if (scenario === 'figma') {
+        await click('new-sp-gym'); await sleep(80);
+        await click('ses-add-ex'); await sleep(60);
+        problems.push(...checkLayout(doc).map(p => 'library: ' + p));
+        for (const k of ['pick-cat-bench-press', 'pick-cat-pull-up', 'pick-cat-treadmill']) await click(k);
+        await click('ex-add-selected'); await sleep(120);
+        const kg = doc.querySelector('[data-key$="-kg"]'); kg.value = '22,5'; kg.dispatchEvent(new Event('input', {bubbles: true}));
+        const reps = doc.querySelector('[data-key$="-reps"]'); reps.value = '10'; reps.dispatchEvent(new Event('input', {bubbles: true}));
+        doc.querySelector('[data-key^="done-"]').click(); await sleep(80);
+        problems.push(...checkLayout(doc).map(p => 'session: ' + p));
+        doc.querySelector('[data-key^="blk-menu-"]').click(); await sleep(60);
+        problems.push(...checkLayout(doc).map(p => 'block menu: ' + p));
+        await click('sheet-cancel'); await click('ses-finish');
+        problems.push(...checkLayout(doc).map(p => 'finish: ' + p));
+      }
       eq([...new Set(problems)], [], 'layout problems');
     });
   }
@@ -431,17 +446,24 @@ test('routine without any required step is refused', async () => {
 });
 
 // ---------- Sport ----------
+/** Open the library from a running session and create an own exercise there. */
+async function ownExercise(t, name, equipment = '') {
+  await t.click('ses-add-ex');
+  await t.click('ex-own');
+  await t.type('exercise.name', name);
+  if (equipment) await t.type('exercise.equipment', equipment);
+  await t.click('ex-create'); await settle(60);
+}
+const firstSet = t => t.$('[data-key^="done-"]').dataset.key.slice(5);
+
 test('P07/A28/A29 chest training with Butterfly: draft survives reload, finish once, template restarts with empty sets and last values', async () => {
   let store;
   const t = await setup({today: '2026-12-14', before: s => { store = s; }});
   await t.click('move-start');
   await t.click('new-sp-gym'); await settle(40);
   await t.type('ses-title', 'Brusttraining');
-  await t.click('ses-add-ex');
-  await t.type('exercise.name', 'Butterfly');
-  await t.type('exercise.equipment', 'Maschine 04');
-  await t.click('ex-create'); await settle(60);
-  const set = t.$('[data-key^="done-"]').dataset.key.slice(5);
+  await ownExercise(t, 'Butterfly', 'Maschine 04');
+  const set = firstSet(t);
   await t.type(`set-${set}-kg`, '40');
   await t.type(`set-${set}-reps`, '12');
   await t.click(`done-${set}`); await settle(60);
@@ -456,25 +478,29 @@ test('P07/A28/A29 chest training with Butterfly: draft survives reload, finish o
   assert(resume, 'Training fortsetzen offered');
   resume.click(); await settle();
   eq(root.querySelector(`[data-key="set-${set}-kg"]`).value, '40', 'values restored');
+  root.querySelector('[data-key="ses-finish"]').click(); await settle();
   const min = root.querySelector('[data-key="ses-minutes"]'); min.value = '45'; min.dispatchEvent(new Event('input'));
   root.querySelector('[data-key="ses-template"]').click();
-  root.querySelector('[data-key="ses-finish"]').click(); await settle(120);
+  root.querySelector('[data-key="ses-finish-confirm"]').click(); await settle(120);
   const e = store.read().day.entries.find(x => x.id === draft.id);
   eq([e.kind, e.amount], ['training', 45], 'one training entry');
   eq(store.read().movement.templates.length, 1, 'template saved');
   // next week
   store._control.setToday('2026-12-21'); await settle();
-  root.querySelector('[data-key="nav-today"]').click(); await settle();
-  root.querySelector('[data-key="move-start"]').click(); await settle();
+  root.querySelector('[data-key="nav-move"]').click(); await settle();
   const tpl = root.querySelector('[data-key^="tpl-"]');
-  assert(tpl && /Brusttraining starten/.test(tpl.textContent), 'template offered');
+  assert(tpl && /Brusttraining starten/.test(tpl.getAttribute('aria-label')), 'template offered');
   tpl.click(); await settle(80);
   assert(/Butterfly/.test(root.innerText), 'exercise ready');
   const kg = root.querySelector('[data-key$="-kg"]');
   eq(kg.value, '', 'today empty');
   eq(kg.placeholder, '40', 'previous value next to it');
-  assert(/Letztes Mal/.test(root.innerText) && /40 kg × 12 Wdh\./.test(root.innerText), 'last values shown');
+  assert(/Zuletzt: 40 kg × 12/.test(root.innerText), 'last values shown');
   assert(!root.querySelector('[aria-pressed=true].set-done'), 'no checks carried over');
+  // a tap on the check takes last time's values for empty fields
+  root.querySelector('[data-key^="done-"]').click(); await settle(60);
+  const d2 = store.read().movement.drafts[0].blocks[0].sets[0];
+  eq([d2.kg, d2.reps, d2.done], ['40', 12, true], 'empty set filled from last time when checked');
   eq(store.read('2026-12-14').day.entries.find(x => x.id === draft.id).amount, 45, 'history unchanged');
   un();
 });
@@ -483,18 +509,183 @@ test('set cannot be checked with incomplete values; unchecked filled sets need c
   const t = await setup();
   await t.click('move-start'); await t.click('new-sp-gym'); await settle(40);
   await t.type('ses-title', 'Freies Training');
-  await t.click('ses-add-ex'); await t.type('exercise.name', 'Bankdrücken'); await t.click('ex-create'); await settle(60);
-  const set = t.$('[data-key^="done-"]').dataset.key.slice(5);
+  await ownExercise(t, 'Bankdrücken');
+  const set = firstSet(t);
   await t.type(`set-${set}-kg`, '2,5,5');
   await t.click(`done-${set}`);
   assert(/Bitte alle Werte gültig/.test(t.text()));
   await t.type(`set-${set}-kg`, '0');
   await t.type(`set-${set}-reps`, '10');
+  await t.click('ses-finish');
   await t.type('ses-minutes', '20');
-  await t.click('ses-finish'); await settle(40);
+  await t.click('ses-finish-confirm'); await settle(40);
   assert(/nicht abgehakt/.test(t.text()), 'warns about filled but unchecked set');
-  await t.click('ses-finish'); await settle(120);
+  eq(t.snap().day.entries.filter(e => e.kind === 'training').length, 0, 'nothing saved before the second tap');
+  await t.click('ses-finish-confirm'); await settle(120);
   eq(t.snap().day.entries.filter(e => e.kind === 'training').length, 1);
+  t.unmount();
+});
+
+test('training overview: colored tiles, rest day tile, templates, recently trained, week strip', async () => {
+  const t = await setup({scenario: 'empty'});
+  await t.click('sport-sport-gym'); await t.click('sport-sport-football'); await t.click('physio-toggle');
+  await t.click('setup-save'); await settle(60);
+  await t.click('nav-move');
+  assert(t.key('nav-move').getAttribute('aria-current') === 'page', 'Training is its own navigation item');
+  for (const k of ['new-sport-gym', 'new-sport-football', 'new-physio', 'rest-on', 'add-sport']) assert(t.key(k)?.classList.contains('tile'), `tile ${k}`);
+  assert(t.key('new-sport-gym').querySelector('svg') && /Fitnessstudio/.test(t.key('new-sport-gym').textContent), 'tile with illustration and name');
+  assert(t.root.querySelectorAll('.wk-day').length === 7, 'week strip has seven days');
+  await t.click('rest-on'); await settle(30);
+  eq(t.snap().day.rest, true, 'rest day via tile');
+  assert(t.key('rest-off')?.getAttribute('aria-pressed') === 'true' && t.key('new-sport-gym').disabled, 'rest active, starting blocked');
+  await t.click('rest-off'); await settle(30);
+  eq(t.snap().day.rest, false);
+  // finish one football unit without exercises → recently trained
+  await t.click('new-sport-football'); await settle(40);
+  assert(t.key('nav-move').getAttribute('aria-current') === 'page', 'session belongs to Training');
+  await t.click('ses-finish'); await t.type('ses-minutes', '90'); await t.click('ses-finish-confirm'); await settle(120);
+  await t.click('nav-move');
+  assert(/Zuletzt trainiert/.test(t.text()) && /Fußball/.test(t.$('.recent').innerText), 'recently trained listed');
+  assert(/90/.test(t.$('.week-strip').innerText), 'week strip shows the store minutes');
+  t.unmount();
+});
+
+test('exercise library: live search, muscle group and equipment filter, multi-select adds three at once', async () => {
+  const t = await setup();
+  await t.click('move-start'); await t.click('new-sp-gym'); await settle(40);
+  await t.click('ses-add-ex');
+  assert(t.$('.pulse-sheet.full'), 'library is a fullscreen sheet');
+  eq(t.key('ex-add-selected').disabled, true, 'nothing selected yet');
+  await t.type('exercise.q', 'rud'); await settle();
+  const names = () => [...t.root.querySelectorAll('.ex-list strong')].map(x => x.textContent);
+  eq(names(), ['Einarmiges Rudern', 'Langhantelrudern', 'Rudergerät', 'Rudern sitzend'], 'live search');
+  await t.type('exercise.q', ''); await settle();
+  await t.click('grp-legs'); await t.click('eq-maschine');
+  assert(names().length > 0 && names().every(n => ['Beinpresse', 'Beinbeuger', 'Beinstrecker', 'Wadenheben'].includes(n)), 'group and equipment filter');
+  await t.click('pick-cat-leg-press'); await t.click('pick-cat-leg-curl');
+  await t.click('grp-legs'); await t.click('eq-all'); await t.click('grp-chest');
+  await t.click('pick-cat-bench-press');
+  eq(t.key('ex-add-selected').textContent, '3 Übungen hinzufügen', 'fixed button counts the selection');
+  await t.click('ex-add-selected'); await settle(120);
+  assert(!t.$('.pulse-sheet'), 'sheet closed');
+  const saves = t.commands.filter(c => c.type === 'EXERCISE_SAVE').map(c => c.payload.id);
+  eq(saves, ['cat-leg-press', 'cat-leg-curl', 'cat-bench-press'], 'picked suggestions stored once in the library');
+  const d = t.snap().movement.drafts[0];
+  eq(d.blocks.map(b => b.exercise.name), ['Beinpresse', 'Beinbeuger', 'Bankdrücken'], 'blocks in selection order');
+  eq(document.activeElement?.dataset.key, `blk-toggle-${d.blocks[0].id}`, 'focus on the first new exercise');
+  // second time: library exercise reused, no new EXERCISE_SAVE
+  await t.click('ses-add-ex'); await t.click('pick-cat-bench-press'); await t.click('ex-add-selected'); await settle(80);
+  eq(t.commands.filter(c => c.type === 'EXERCISE_SAVE').length, 3, 'no duplicate library entry');
+  t.unmount();
+});
+
+test('library favourites and recently used; own exercise keeps duplicate check', async () => {
+  const t = await setup();
+  await t.click('move-start'); await t.click('new-sp-gym'); await settle(40);
+  await t.click('ses-add-ex');
+  await t.click('fav-cat-squat');
+  eq(t.key('fav-cat-squat').getAttribute('aria-pressed'), 'true');
+  assert(t.$('.lib-h')?.textContent === 'Favoriten' && t.key('f-pick-cat-squat'), 'favourites section on top');
+  await t.click('grp-fav');
+  eq([...t.root.querySelectorAll('.ex-list strong')].map(x => x.textContent), ['Kniebeuge'], 'favourite filter');
+  await t.click('grp-all');
+  await t.click('ex-own');
+  await t.type('exercise.name', 'Kniebeuge'); await t.type('exercise.equipment', 'Langhantel');
+  await t.click('own-grp-legs');
+  await t.click('ex-create'); await settle(60);
+  const b = t.snap().movement.drafts[0].blocks[0];
+  eq([b.exercise.name, b.exercise.area, b.exercise.id === 'cat-squat'], ['Kniebeuge', 'Beine', false], 'own exercise created and added');
+  await t.click('ses-add-ex');
+  eq([...t.root.querySelectorAll('.ex-list strong')].filter(x => x.textContent === 'Kniebeuge').length, 1, 'own exercise replaces the suggestion, no duplicate');
+  await t.click('ex-own'); await t.type('exercise.name', 'kniebeuge'); await t.type('exercise.equipment', 'langhantel'); await t.click('ex-create'); await settle(40);
+  assert(t.key('use-existing'), 'duplicate name and equipment offers the existing exercise');
+  t.unmount();
+});
+
+test('active training: collapse, three-dot menu with rest time and order, rest timer after a work set only', async () => {
+  const t = await setup();
+  await t.click('move-start'); await t.click('new-sp-gym'); await settle(40);
+  await t.click('ses-add-ex'); await t.click('pick-cat-bench-press'); await t.click('pick-cat-butterfly'); await t.click('ex-add-selected'); await settle(100);
+  const [b1, b2] = t.snap().movement.drafts[0].blocks;
+  // collapse
+  await t.click(`blk-toggle-${b1.id}`);
+  eq(t.key(`blk-toggle-${b1.id}`).getAttribute('aria-expanded'), 'false');
+  assert(!t.key(`add-set-${b1.id}`), 'sets hidden when collapsed');
+  await t.click(`blk-toggle-${b1.id}`);
+  // menu: rest 60 s, move down
+  await t.click(`blk-menu-${b1.id}`);
+  assert(t.$('.pulse-sheet [role]') || t.$('.pulse-sheet'), 'menu opens');
+  await t.click('rest-60'); await settle(60);
+  eq(t.snap().movement.drafts[0].blocks[0].pause, 60, 'pause stored on the block');
+  await t.click(`blk-down-${b1.id}`); await settle(60);
+  eq(t.snap().movement.drafts[0].blocks.map(b => b.id), [b2.id, b1.id], 'order changed');
+  eq(document.activeElement?.dataset.key, `blk-menu-${b1.id}`, 'focus back on the moved exercise menu');
+  // warm-up set: no timer
+  const set = t.root.querySelector(`[data-key^="kind-"]`).dataset.key.slice(5);
+  const s2 = t.snap().movement.drafts[0].blocks[0].sets[0].id; // Butterfly is first now
+  await t.click(`kind-${s2}`);
+  await t.type(`set-${s2}-kg`, '20'); await t.type(`set-${s2}-reps`, '12'); await t.click(`done-${s2}`); await settle(40);
+  assert(!t.$('.rest-bar'), 'no rest timer after a warm-up set');
+  await t.click(`add-set-${b2.id}`); await settle(40);
+  const s3 = t.snap().movement.drafts[0].blocks[0].sets[1];
+  eq([s3.kg, s3.reps, s3.done], ['20', 12, false], 'new set copies the last values, unchecked');
+  await t.click(`done-${s3.id}`); await settle(40);
+  assert(t.$('.rest-bar') && /1:30/.test(t.$('.rest-bar').innerText), 'default rest timer for Butterfly');
+  await t.click('rest-plus'); assert(/1:4[45]/.test(t.$('.rest-bar').innerText), '+15 s');
+  await t.click('rest-skip');
+  assert(!t.$('.rest-bar'), 'skip ends the rest');
+  // automatic timer can be switched off
+  await t.click('ses-menu'); await t.click('rest-auto'); await t.click('sheet-cancel');
+  await t.click(`add-set-${b2.id}`); await settle(40);
+  const s4 = t.snap().movement.drafts[0].blocks[0].sets[2];
+  await t.click(`done-${s4.id}`); await settle(40);
+  assert(!t.$('.rest-bar'), 'no timer when switched off');
+  assert(set, 'set rows present');
+  t.unmount();
+});
+
+test('finish: summary sheet, Pip celebration with XP from the store, reduced motion shows only a message', async () => {
+  for (const reduce of [false, true]) {
+    const t = await setup({scenario: 'empty'});
+    await t.click('sport-sport-gym'); await t.click('setup-save'); await settle(60);
+    if (reduce) { t.store._control.patch(st => { st.profile.reduceMotion = true; }); await settle(); }
+    await t.click('move-start'); await t.click('new-sport-gym'); await settle(40);
+    await t.type('ses-title', 'Beine');
+    await t.click('ses-add-ex'); await t.click('pick-cat-squat'); await t.click('ex-add-selected'); await settle(100);
+    const set = firstSet(t);
+    await t.type(`set-${set}-kg`, '60'); await t.type(`set-${set}-reps`, '8'); await t.click(`done-${set}`); await settle(40);
+    await t.click('ses-finish');
+    assert(/1\/1/.test(t.$('.pulse-sheet').innerText) && /480/.test(t.$('.pulse-sheet').innerText), 'summary shows sets and volume');
+    const before = t.snap().xp;
+    await t.type('ses-minutes', '35');
+    await t.click('ses-finish-confirm'); await settle(80);
+    const gained = t.snap().xp - before;
+    if (!reduce) {
+      const c = t.$('.pulse-celebrate.long');
+      assert(c && /Training geschafft!/.test(c.innerText), 'celebration overlay with Pip');
+      assert(c.querySelector('.pip'), 'Pip shown');
+      if (gained > 0) assert(c.innerText.includes(`+${gained} XP`), 'XP comes from the store answer');
+      assert(/35/.test(c.innerText), 'session facts');
+    } else {
+      assert(!t.$('.pulse-celebrate'), 'no overlay with reduced motion');
+      assert(/Training gespeichert/.test(t.$('.pulse-toast').innerText), 'static message');
+    }
+    eq(t.snap().day.entries.filter(e => e.kind === 'training').length, 1);
+    t.unmount();
+  }
+});
+
+test('redesign: icon navigation with Training, water and protein side by side, storage choice in the profile', async () => {
+  const t = await setup();
+  const nav = [...t.root.querySelectorAll('.pulse-nav button')];
+  eq(nav.map(b => b.dataset.key), ['nav-today', 'nav-move', 'nav-week', 'nav-shelf', 'nav-profile']);
+  assert(nav.every(b => b.querySelector('svg') && b.textContent.trim()), 'each item has icon and label');
+  const w = t.key('plus-water').closest('.card').getBoundingClientRect(), p = t.key('plus-protein').closest('.card').getBoundingClientRect();
+  assert(Math.abs(w.top - p.top) < 1 && p.left > w.right - 1, 'water and protein side by side');
+  assert(/Nur auf diesem Gerät/.test(t.text()), 'contract: local mode stays labelled');
+  await t.click('nav-profile');
+  eq(t.key('mode-local').getAttribute('aria-current'), 'true', 'current storage marked');
+  assert(/mode=supabase/.test(t.key('mode-supabase').getAttribute('href')), 'switch to Supabase via reload');
   t.unmount();
 });
 
@@ -531,13 +722,14 @@ test('physio session with own exercise sequence and pain before/after', async ()
   const t = await setup();
   await t.click('move-start'); await t.click('new-physio'); await settle(40);
   await t.type('pain-leftBefore', '3');
-  await t.click('ses-add-ex'); await t.type('exercise.name', 'Wadenheben'); await t.click('ex-create'); await settle(60);
-  const set = t.$('[data-key^="done-"]').dataset.key.slice(5);
+  await ownExercise(t, 'Wadenheben');
+  const set = firstSet(t);
   await t.type(`set-${set}-reps`, '15'); await t.click(`done-${set}`); await settle(40);
   await t.type('pain-leftAfter', '1');
+  await t.click('ses-finish');
   await t.type('ses-minutes', '12');
   await t.click('ses-template');
-  await t.click('ses-finish'); await settle(150);
+  await t.click('ses-finish-confirm'); await settle(150);
   const e = t.snap().day.entries.find(x => x.kind === 'physio' && x.details);
   eq([e.amount, e.details.pain.leftBefore, e.details.pain.leftAfter, e.details.pain.rightBefore], [12, 3, 1, null]);
   assert(t.snap().movement.templates.some(x => x.physio), 'physio template saved');
@@ -547,9 +739,12 @@ test('physio session with own exercise sequence and pain before/after', async ()
 test('A07 rest day then unit: explicit confirmation lifts the pause, never silently', async () => {
   const t = await setup({scenario: 'empty'});
   await t.click('sport-sport-gym'); await t.click('physio-toggle'); await t.click('setup-save'); await settle(60);
+  await t.click('nav-move');
   await t.click('rest-on'); await settle(30);
   eq(t.snap().day.rest, true);
-  assert(/Heute Pause\. Zählt auch\./.test(t.text()));
+  assert(/Ruhetag aktiv/.test(t.text()));
+  await t.click('nav-today');
+  assert(/Heute Pause/.test(t.text()), 'today card shows the pause');
   await t.click('move-physio');
   await t.type('physio.minutes', '10');
   await t.click('sheet-save'); await settle(30);
@@ -558,6 +753,7 @@ test('A07 rest day then unit: explicit confirmation lifts the pause, never silen
   await t.click('lift-rest');
   await t.click('sheet-save'); await settle(60);
   eq([t.snap().day.rest, t.snap().day.entries.length], [false, 1]);
+  await t.click('nav-move');
   assert(!t.key('rest-on'), 'pause not offered while units exist');
   t.unmount();
 });

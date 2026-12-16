@@ -113,6 +113,38 @@ export async function createStore({mode,config,storage,client,clock=()=>new Date
   }); }
   const api={status:()=>clone(state),read,dispatch,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},refresh:()=>serial(load),
     week(date=today()){assert(validDate(date));const start=new Date(`${date}T12:00:00`);start.setDate(start.getDate()-(start.getDay()||7)+1);return Array.from({length:7},(_,i)=>{const d=new Date(start);d.setDate(d.getDate()+i);return read(localDate(d));});},
+    async signUp(email,password) {
+      if(mode!=='supabase'||uid||state.phase==='loading')return {ok:false,code:'AUTH'};
+      if(typeof email!=='string'||!email.trim()||typeof password!=='string'||password.length<8)
+        return {ok:false,code:'INVALID'};
+      const token=++epoch;
+      status({phase:'loading',error:null});
+      try {
+        const {data,error}=await authSerial(()=>adapter.client.auth.signUp({email:email.trim(),password}));
+        if(token!==epoch)return {ok:false,code:'AUTH'};
+        if(error){
+          const code=error.status===429?'RATE_LIMIT':
+            error.code==='signup_disabled'?'SIGNUP_DISABLED':
+            error.code==='weak_password'?'WEAK_PASSWORD':
+            error.code==='email_address_invalid'?'INVALID_EMAIL':
+            error.code==='email_address_not_authorized'?'MAIL_RESTRICTED':
+            error.status===0?'NETWORK':'SIGNUP_FAILED';
+          status({phase:'ready',error:code});
+          return {ok:false,code};
+        }
+        if(!data?.session?.user){
+          status({phase:'ready',error:null});
+          return {ok:true,confirmationRequired:true};
+        }
+        uid=data.session.user.id;
+        status({auth:'signedIn',email:data.session.user.email});
+        return await serial(load);
+      }catch{
+        if(token!==epoch)return {ok:false,code:'AUTH'};
+        status({phase:'ready',error:'NETWORK'});
+        return {ok:false,code:'NETWORK'};
+      }
+    },
     async signIn(email,password){if(mode!=='supabase')return {ok:false,code:'CONFIG'};epoch++;row=null;undo=null;raw=null;pending=null;backup=null;uid=null;status({auth:'signedOut',email:null,phase:'loading',error:null});const token=epoch;try{const session=await authSerial(()=>adapter.signIn(email,password));if(token!==epoch)return {ok:false,code:'AUTH'};assert(session?.user,'AUTH');uid=session.user.id;status({auth:'signedIn',email:session.user.email});return await serial(load);}catch(e){if(token!==epoch)return {ok:false,code:'AUTH'};return errorResult(e);}},
     async signOut(){epoch++;row=null;undo=null;raw=null;pending=null;backup=null;uid=null;status({auth:'signedOut',email:null,phase:'ready',error:null});try{if(mode==='supabase')await authSerial(()=>adapter.signOut());return {ok:true};}catch(e){return errorResult(e);}},
     exportJSON(){if(!row){assert(raw!==null,'CORRUPT');return raw;}return JSON.stringify({format:'pulse',schemaVersion:1,payload:row.payload},null,2);},

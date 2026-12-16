@@ -1,6 +1,6 @@
 # Pulse UI · Entwicklung und Tests
 
-`dist/ui/app.js` exportiert `mount(root, store)` und gibt eine Abmeldefunktion zurück. Die UI greift nur über den Store-Vertrag zu: kein Supabase, kein Storage, keine XP-Berechnung, keine Beispieldaten.
+`dist/ui/app.js` exportiert `mount(root, store, engine)` und gibt eine Abmeldefunktion zurück (Training V2: siehe [TRAINING-V2.md](TRAINING-V2.md)). Die UI greift nur über den Store-Vertrag zu: kein Supabase, kein Storage, keine XP-Berechnung, keine Beispieldaten.
 
 ## Starten
 

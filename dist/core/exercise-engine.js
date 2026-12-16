@@ -32,6 +32,7 @@ export async function createExerciseEngine({store,cacheStorage,fetcher,clock=()=
   });queue=task.catch(()=>{});return task;
  }
  const guarded=fn=>async(...args)=>{try{return await fn(...args);}catch(e){return {ok:false,code:typeof e.code==='string'?e.code:'INVALID'};}};
+ const wasApplied=options=>!!options?.id&&!!payload()?.commandIds.includes(options.id);
  function asPublic(e){
   const base=publicById.get(e.catalogId??e.id),value={...base,...clone(e)};
   return {...value,nameDe:e.nameDe??e.name,nameEn:e.nameEn??base?.nameEn??e.name,muscleGroup:e.muscleGroup??e.area??base?.muscleGroup??'',searchTerms:e.searchTerms??base?.searchTerms??[e.name],secondaryMuscles:e.secondaryMuscles??base?.secondaryMuscles??[],description:e.description??base?.description??'',descriptionEn:e.descriptionEn??base?.descriptionEn??'',images:base?.images??[],source:e.source??base?.source??{provider:'user',id:e.id,url:null,version:'1'},licenses:e.licenses??base?.licenses??[],archived:e.archived??false};
@@ -89,6 +90,7 @@ export async function createExerciseEngine({store,cacheStorage,fetcher,clock=()=
   recent({limit=20}={}){assert(integer(limit,100));const seen=new Set(),items=[];for(const r of completed(payload()))for(const b of r.session.blocks){if(seen.has(b.exerciseId))continue;seen.add(b.exerciseId);items.push({...asPublic(b.exercise),lastUsed:{date:r.date,sessionId:r.session.id,equipment:b.equipmentConfig??b.exercise.equipment}});if(items.length>=limit)return clone(items);}return clone(items);},
   saveExercise:guarded(async(exercise,options={})=>{requirePayload();const id=exercise.id??options.id??uuid(),old=get(id),e=toStored({...old,...clone(exercise),id});const r=await command('EXERCISE_SAVE',e,options);return r.ok?{...r,exerciseId:id}:r;}),
   addExercises:guarded(async(sessionId,ids,options={})=>{
+   if(wasApplied(options))return {...await command('SESSION_ADD_EXERCISES',{},options),sessionId};
    const flushed=await flush(sessionId);if(!flushed.ok)return flushed;
    const p=requirePayload(),s=p.movement.drafts.find(s=>s.id===sessionId);assert(s);
    const exercises=selection(ids).map(toStored);assert(exercises.length>0);const id=options.id??uuid();
@@ -110,16 +112,16 @@ export async function createExerciseEngine({store,cacheStorage,fetcher,clock=()=
   },
   flushDraft:guarded(flush),pendingDraft:id=>clone(pending.get(id)?.session??null),
   drafts(date){return clone((payload()?.movement.drafts??[]).filter(s=>!date||s.date===date));},
-  finishSession:guarded(async(id,{minutes,saveTemplate=null},options={})=>{const flushed=await flush(id);if(!flushed.ok)return flushed;const s=requirePayload().movement.drafts.find(s=>s.id===id);assert(s);return command('SESSION_FINISH',{sessionId:id,minutes,saveTemplate},options,s.date);}),
-  discardSession:guarded(async(id,options={})=>{cancelPending(id);if(flights.has(id))await flights.get(id);conflicts.delete(id);const s=requirePayload().movement.drafts.find(s=>s.id===id);assert(s);return command('SESSION_STOP',{sessionId:id,status:'discarded'},options,s.date);}),
+  finishSession:guarded(async(id,{minutes,saveTemplate=null},options={})=>{if(wasApplied(options))return command('SESSION_FINISH',{},options);const flushed=await flush(id);if(!flushed.ok)return flushed;const s=requirePayload().movement.drafts.find(s=>s.id===id);assert(s);return command('SESSION_FINISH',{sessionId:id,minutes,saveTemplate},options,s.date);}),
+  discardSession:guarded(async(id,options={})=>{if(wasApplied(options))return command('SESSION_STOP',{},options);cancelPending(id);if(flights.has(id))await flights.get(id);conflicts.delete(id);const s=requirePayload().movement.drafts.find(s=>s.id===id);assert(s);return command('SESSION_STOP',{sessionId:id,status:'discarded'},options,s.date);}),
   saveTemplate:guarded((template,options)=>command('TEMPLATE_SAVE',template,options)),
   templates(){const latest=new Map();for(const t of payload()?.movement.templates??[])if(!latest.has(t.id)||latest.get(t.id).version<t.version)latest.set(t.id,t);return clone([...latest.values()]);},
   lastValues:(id,options)=>lastValues(payload(),id,comparison(id,options)),
   personalBests:(id,options)=>personalBests(payload(),id,comparison(id,options)),
   volume:options=>volume(payload(),options),
   duration(id){const draft=payload()?.movement.drafts.find(s=>s.id===id),s=draft??completed(payload()).find(r=>r.session.id===id)?.session;if(!s)return null;const elapsedSeconds=!draft?s.minutes*60:s.startedAt===null?0:Math.max(0,Math.floor((clock().getTime()-Date.parse(s.startedAt))/1000));return {elapsedSeconds,suggestedMinutes:Math.min(1440,Math.max(1,Math.round(elapsedSeconds/60)))};},
-  startRestTimer:guarded(async(id,seconds,options)=>{assert(integer(seconds,3600));const flushed=await flush(id);if(!flushed.ok)return flushed;const s=requirePayload().movement.drafts.find(s=>s.id===id);assert(s);return command('REST_TIMER',{sessionId:id,seconds},options,s.date);}),
-  stopRestTimer:guarded(async(id,options)=>{const flushed=await flush(id);if(!flushed.ok)return flushed;const s=requirePayload().movement.drafts.find(s=>s.id===id);assert(s);return command('REST_TIMER',{sessionId:id,seconds:null},options,s.date);}),
+  startRestTimer:guarded(async(id,seconds,options)=>{if(wasApplied(options))return command('REST_TIMER',{},options);assert(integer(seconds,3600));const flushed=await flush(id);if(!flushed.ok)return flushed;const s=requirePayload().movement.drafts.find(s=>s.id===id);assert(s);return command('REST_TIMER',{sessionId:id,seconds},options,s.date);}),
+  stopRestTimer:guarded(async(id,options)=>{if(wasApplied(options))return command('REST_TIMER',{},options);const flushed=await flush(id);if(!flushed.ok)return flushed;const s=requirePayload().movement.drafts.find(s=>s.id===id);assert(s);return command('REST_TIMER',{sessionId:id,seconds:null},options,s.date);}),
   restTimer(id){const t=payload()?.movement.drafts.find(s=>s.id===id)?.restTimer;if(!t)return null;const remainingSeconds=Math.max(0,Math.ceil((Date.parse(t.endsAt)-clock().getTime())/1000));return {running:remainingSeconds>0,remainingSeconds,endsAt:t.endsAt};},
   weekProposal(){const p=payload();if(!p)return {eligible:false,recordedDates:[],proposal:null};const dates=recordedDates(p,today()),saved=p.movement.weekProposal;return {eligible:dates.length>=7,recordedDates:dates,proposal:clone(saved),stale:saved?fingerprint(p,saved.sourceDates)!==saved.sourceFingerprint:false};},
   buildWeekProposal:guarded(async(options={})=>{requirePayload();const id=options.id??uuid();return command('WEEK_PROPOSAL_BUILD',{proposalId:id},{...options,id});}),

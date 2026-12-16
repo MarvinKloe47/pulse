@@ -1,5 +1,7 @@
 # Pulse 1.0 – ausgeführte Core-/Integrationstests
 
+Historischer Core-Basisbericht. Der aktuelle zusammengeführte Anwendungsstand und seine Browserprüfungen stehen in [INTEGRATION-REPORT.md](INTEGRATION-REPORT.md).
+
 Stand: 16.12.2026. **Integrationsvorschau, keine Cloudfreigabe.**
 
 Getesteter Implementierungscommit: `1bae020ff373570347da794dbf59a0425f0a198c`, Branch `feature/pulse-core`. Erster Integrationscommit: `e05799a` (ein lokaler Wasser-/Reload-/ID-/Konflikt-/Undo-Test bestand). Basis des neu angelegten lokalen Repositorys: `61e293f`, unverändertes Übergabepaket. Dieser nachfolgende Berichtscommit ändert keine Programmlogik.

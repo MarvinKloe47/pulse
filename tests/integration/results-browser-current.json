@@ -1,0 +1,144 @@
+{
+  "date": "2026-12-16T07:53:55.387Z",
+  "sourceCommit": "9f283999374c89f1dbe7f3b6c5dcfb6107434ac2",
+  "stats": {
+    "startTime": "2026-12-16T07:51:25.619Z",
+    "duration": 57417.777,
+    "expected": 20,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "tests": [
+    {
+      "name": "real store onboarding, water/protein, undo, reload and clean restart",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "real store onboarding, water/protein, undo, reload and clean restart",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "all existing mock browser scenarios",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": [
+        {
+          "type": "mock-scenarios",
+          "description": "40"
+        }
+      ]
+    },
+    {
+      "name": "all existing mock browser scenarios",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": [
+        {
+          "type": "mock-scenarios",
+          "description": "40"
+        }
+      ]
+    },
+    {
+      "name": "full real UI day: inventory, routine, own exercise, template, physio and week",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "full real UI day: inventory, routine, own exercise, template, physio and week",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "real export, invalid import rejection, confirmed reset and import restore",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "real export, invalid import rejection, confirmed reset and import restore",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "real storage failure retains form and confirmed values, retry saves once",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "real storage failure retains form and confirmed values, retry saves once",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "HTTP-compatible IndexedDB lock: two tabs CAS and duplicate ID without lost updates",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "HTTP-compatible IndexedDB lock: two tabs CAS and duplicate ID without lost updates",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "midnight confirmation preserves selected past date and starts a clean new day",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "midnight confirmation preserves selected past date and starts a clean new day",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "320/390/430px, 200 percent text, reduced motion and keyboard navigation",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "320/390/430px, 200 percent text, reduced motion and keyboard navigation",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "prepared cloud configuration presents login without using local state",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "prepared cloud configuration presents login without using local state",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "intentional backfill through week writes yesterday without shifting today",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "intentional backfill through week writes yesterday without shifting today",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    }
+  ]
+}

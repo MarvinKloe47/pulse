@@ -1,5 +1,7 @@
 # Pulse 1.0 – integrierter privater Test
 
+**Training V2 – Zwischenintegration:** Branch `integration/pulse-training-v2`, eigener Worktree `Pulse-training-integration-v2`, lokaler Server `http://127.0.0.1:5186/?mode=local`. Core-Vertrag und Tausch-/Historienfunktionen sind verfügbar; Claudes neuer UI-V2-Branch steht noch aus. [V2-Testbericht und T01–T12](tests/integration/TRAINING-V2-REPORT.md). Isolierte Browserprüfung: `npx playwright test -c playwright.training.config.js` (eigener Server auf 5187, kein Wiederverwenden von 5174).
+
 **Exercise Engine:** Auf `feature/pulse-exercise-engine` verfügbar: [verbindlicher API-Vertrag](contract/exercise-api.md), [Quellen und Offlinebetrieb](docs/exercise-sources.md), [Übergabe und Tests](tests/integration/EXERCISE-REPORT.md). Die neue Engine verändert Claudes Frontend nicht; dessen Anbindung erfolgt über `createExerciseEngine({store})`.
 
 Branch `integration/pulse-1`, Arbeitskopie `C:/Users/Marvin/Downloads/Pulse-Handoff/Pulse-integration`. Core und Frontend sind über den echten Store verbunden. Ohne Konfigurationsdatei startet ausdrücklich der lokale Modus; keine Demodaten, kein Mock, kein automatischer Cloud-Fallback.

@@ -1,5 +1,24 @@
 # Pulse Exercise Engine – verbindlicher Vertrag v1
 
+## Training V2 – verbindlicher Zusatz v2 (16.12.2026)
+
+Einstieg bleibt `createExerciseEngine({store})`. Integration ruft genau einmal `mount(root,store,engine)` auf und entsorgt UI, dann Engine, dann Store. UI führt keinen zweiten Katalog, Favoritenspeicher oder Timer.
+
+| Methode | Ergebnis und Regeln |
+|---|---|
+| `alternatives(exerciseId,{equipment,metric,physio=false,limit=20}={})` | `{comparable,other,disabled}`. Beide Listen enthalten `{exercise,reason,relationship}`. `comparable` enthält ausschließlich explizit kuratierte ID-Gruppen (`movement-variant`), keine medizinische Gleichwertigkeit. `other` ist nach Muskelgruppe verwandt (`same-muscle`), ausdrücklich keine gleichwertige Alternative. Bei Physio beide leer, disabled=true. equipment filtert, gleiche Messart wird bevorzugt; metric ist optionaler Filter. |
+| `replaceOpenSets(sessionId,blockId,replacementId,{id,revision,confirmDiscardValues=false}={})` | Atomar, nach Prüfung/Flush wartender Änderungen. `{ok,revision,xpDelta,undoToken,replacementBlock,sourceBlock,replacedSetCount}`. Bestätigte Sätze samt IDs, Übungssnapshot und Gerät bleiben im Originalblock. Nur offene Sätze erzeugen einen neuen Block direkt danach: neue IDs, Haken false, alle Messwerte null, Gerät des Ersatzes. Keine Vorlagenänderung. Ohne offene Sätze `{ok:true,unchanged:true,replacementBlock:null,replacedSetCount:0}`, ohne Schreibvorgang. |
+| `exerciseHistory(exerciseId,{equipment,metric,side,beforeDate,limit=20}={})` | Neueste abgeschlossene passende Blöcke: `{date,sessionId,title,equipment,exercise,workSets,warmupSets}`. Strikte ID und Gerätevariante; unveränderte historische Snapshots. Keine fremden Lasten auf Ersatzübungen übertragen. |
+| `trainingHistory({limit=20,beforeDate}={})` | Neueste abgeschlossene Einheiten als unabhängige `{date,session}`-Kopien. |
+| `trainingReview()` | `{eligible,firstDate,elapsedDays,recordedDates,sessions}`. Nach sieben verstrichenen lokalen Kalendertagen ab erster dokumentierter Bewegung/Pause; unabhängig vom automatischen Vorschlag nach sieben dokumentierten Tagen. |
+| `buildManualWeekProposal({sourceDates},options?)` | Bewusst gewählte 1–7 dokumentierte Tage als bearbeitbare Vorschau; kein automatischer Vorschlag, keine Aktivierung. Weiter über saveWeekProposal/activateWeekPlan. |
+
+Beim Tausch mit ausgefüllten offenen Werten ohne ausdrückliche Bestätigung: `{ok:false,code:'CONFLICT',reason:'OPEN_VALUES',requiresConfirmation:true}`; nichts löschen. UI zeigt die betroffenen Eingaben und wiederholt nur nach Bestätigung mit aktueller Revision. Eine veraltete explizite Revision führt vor dem Flush zu CONFLICT. Konflikte wartender Entwürfe bleiben erhalten. Physio darf manuell getauscht werden, erhält aber keine automatischen Empfehlungen. Ungültige IDs/archivierter Ersatz/gleiche Übung → INVALID; abgemeldet → AUTH. Undo über den bestehenden UNDO-Befehl, zehn Sekunden und nur ohne nachfolgende Änderung. Nach neuen Eingaben darf Undo diese niemals entfernen. Derselbe Befehls-ID-Retry liefert denselben resultierenden Block ohne zweiten Tausch; bei nicht mehr vorhandenem Block null, aber keine neue Änderung.
+
+Alte `cat-*`-IDs werden ausschließlich über eine eingecheckte eindeutige ID-Zuordnung plus übereinstimmende Gerät-/Messartdaten erkannt. Eigene Übungen und historische IDs werden nicht umbenannt oder nach Namen zusammengelegt. `getExercise(oldId)` bleibt verwendbar, Quellenzuordnung ist optional. Fehlende Medien bleiben leere Arrays; keine erfundenen Erklärungen und kein automatisches Abspielen.
+
+Beispiel: drei Butterfly-Sätze, erster done=true → Original mit genau diesem Satz; Kabelzug-Flys mit zwei leeren Sätzen. `lastValues(replacementId)` liefert ausschließlich die Kabelzug-Historie. `finishSession` mit identischer Befehls-ID bleibt idempotent. Bestätigte Vorlagenänderung erfordert weiter explizites saveTemplate im Abschluss.
+
 Branch `feature/pulse-exercise-engine`, abgeleitet vom gesicherten Integrationsstand. Keine Änderung an `dist/ui/`. Claude importiert ausschließlich `createExerciseEngine` aus `dist/core/exercise-engine.js`; bestehende Store-APIs bleiben kompatibel.
 
 ```js

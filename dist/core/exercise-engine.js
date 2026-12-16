@@ -1,7 +1,8 @@
 import {assert,clone,empty,integer,localDate,validDate} from './model.js';
 import {createCatalog} from './exercise-catalog.js';
 import {normalize} from './exercise-normalize.js';
-import {completed,lastValues,personalBests,volume} from './exercise-stats.js';
+import {completed,matchingBlocks,lastValues,personalBests,volume} from './exercise-stats.js';
+import {findAlternatives,legacyTarget} from './exercise-alternatives.js';
 import {recordedDates,occurrences,fingerprint} from './exercise-planner.js';
 const uuid=()=>{
  if(globalThis.crypto?.randomUUID)return crypto.randomUUID();
@@ -34,10 +35,10 @@ export async function createExerciseEngine({store,cacheStorage,fetcher,clock=()=
  const guarded=fn=>async(...args)=>{try{return await fn(...args);}catch(e){return {ok:false,code:typeof e.code==='string'?e.code:'INVALID'};}};
  const wasApplied=options=>!!options?.id&&!!payload()?.commandIds.includes(options.id);
  function asPublic(e){
-  const base=publicById.get(e.catalogId??e.id),value={...base,...clone(e)};
+  const base=publicById.get(e.catalogId??legacyTarget(e.id,e)??e.id),value={...base,...clone(e)};
   return {...value,nameDe:e.nameDe??e.name,nameEn:e.nameEn??base?.nameEn??e.name,muscleGroup:e.muscleGroup??e.area??base?.muscleGroup??'',searchTerms:e.searchTerms??base?.searchTerms??[e.name],secondaryMuscles:e.secondaryMuscles??base?.secondaryMuscles??[],description:e.description??base?.description??'',descriptionEn:e.descriptionEn??base?.descriptionEn??'',images:base?.images??[],source:e.source??base?.source??{provider:'user',id:e.id,url:null,version:'1'},licenses:e.licenses??base?.licenses??[],archived:e.archived??false};
  }
- function get(id,p=payload()){const own=p?.movement.exercises.find(e=>e.id===id);return own?asPublic(own):publicById.has(id)?{...clone(publicById.get(id)),archived:false}:null;}
+ function get(id,p=payload()){const own=p?.movement.exercises.find(e=>e.id===id);if(own)return asPublic(own);const canonical=legacyTarget(id);if(canonical&&publicById.has(canonical))return {...clone(publicById.get(canonical)),id,catalogId:canonical,archived:false};return publicById.has(id)?{...clone(publicById.get(id)),archived:false}:null;}
  function toStored(e){
   const out={id:e.id,name:e.name,area:e.area??e.muscleGroup??'',equipment:e.equipment??'',metric:e.metric??'reps',archived:e.archived??false};
   for(const field of extraFields)if(e[field]!==undefined)out[field]=clone(e[field]);
@@ -69,6 +70,23 @@ export async function createExerciseEngine({store,cacheStorage,fetcher,clock=()=
   catalogStatus:()=>catalog.status(),
   async refreshCatalog(){const result=await catalog.refresh();if(result.ok){publicEntries=catalog.entries();publicById=new Map(publicEntries.map(e=>[e.id,e]));}emit();return result;},
   getExercise:id=>clone(get(id)),selection:ids=>clone(selection(ids)),
+  alternatives(id,filters={}){const p=payload(),e=get(id,p);assert(e&&!e.archived&&integer(filters.limit??20,100));const all=new Map(publicEntries.map(e=>[e.id,e]));for(const own of p?.movement.exercises??[])all.set(own.id,asPublic(own));return clone(findAlternatives(e,[...all.values()],filters));},
+  replaceOpenSets:guarded(async(sessionId,blockId,replacementId,options={})=>{
+   const commandId=options.id??uuid(),newBlockId=`${commandId}-replacement`;
+   const resultBlocks=()=>{const p=payload(),s=p?.movement.drafts.find(s=>s.id===sessionId)??completed(p).find(r=>r.session.id===sessionId)?.session;return {replacementBlock:clone(s?.blocks.find(b=>b.id===newBlockId)??null),sourceBlock:clone(s?.blocks.find(b=>b.id===blockId)??null)};};
+   if(wasApplied(options)){const r=await command('SESSION_REPLACE_OPEN',{},options);const blocks=resultBlocks();return {...r,...blocks,replacedSetCount:blocks.replacementBlock?.sets.length??0};}
+   requirePayload();if(options.revision!==undefined&&options.revision!==store.read().revision)return {ok:false,code:'CONFLICT'};
+   const flushed=await flush(sessionId);if(!flushed.ok)return flushed;const p=requirePayload(),s=p.movement.drafts.find(s=>s.id===sessionId),block=s?.blocks.find(b=>b.id===blockId);assert(block);
+   const replacement=get(replacementId,p);assert(replacement&&!replacement.archived&&replacement.id!==block.exerciseId);
+   const open=block.sets.filter(set=>!set.done);if(!open.length)return {ok:true,unchanged:true,revision:store.read().revision,xpDelta:0,undoToken:null,replacementBlock:null,sourceBlock:clone(block),replacedSetCount:0};
+   if(!options.confirmDiscardValues&&open.some(set=>['kg','reps','seconds','metres'].some(k=>set[k]!=null)))return {ok:false,code:'CONFLICT',reason:'OPEN_VALUES',requiresConfirmation:true};
+   const r=await command('SESSION_REPLACE_OPEN',{sessionId,blockId,newBlockId,exercise:toStored(replacement),confirmDiscardValues:options.confirmDiscardValues===true},{id:commandId,revision:store.read().revision},s.date);
+   return r.ok?{...r,...resultBlocks(),replacedSetCount:open.length}:r;
+  }),
+  trainingHistory({limit=20,beforeDate}={}){assert(integer(limit,100));return clone(completed(payload()).filter(r=>!beforeDate||r.date<=beforeDate).slice(0,limit).map(({date,session})=>({date,session})));},
+  exerciseHistory(id,{limit=20,...options}={}){assert(integer(limit,100));return clone(matchingBlocks(payload(),id,comparison(id,options)).slice(0,limit).map(({date,session,block})=>({date,sessionId:session.id,title:session.title,equipment:block.equipmentConfig??block.exercise.equipment,exercise:block.exercise,workSets:block.sets.filter(s=>s.done&&s.kind==='work'),warmupSets:block.sets.filter(s=>s.done&&s.kind==='warmup')})));},
+  trainingReview(){const p=payload(),dates=p?recordedDates(p,today()):[],firstDate=dates[0]??null,elapsedDays=firstDate?Math.round((Date.parse(today()+'T12:00:00Z')-Date.parse(firstDate+'T12:00:00Z'))/86400000):0;return {eligible:elapsedDays>=7,firstDate,elapsedDays,recordedDates:dates,sessions:clone(completed(p).filter(r=>r.date<=today()).map(({date,session})=>({date,session})))};},
+  buildManualWeekProposal:guarded(({sourceDates},options={})=>{assert(Array.isArray(sourceDates)&&sourceDates.length>=1&&sourceDates.length<=7);const id=options.id??uuid();return command('WEEK_PROPOSAL_BUILD',{proposalId:id,sourceDates},{...options,id});}),
   search({query='',muscleGroup,equipment,metric,favoritesOnly=false,limit=30,offset=0}={}){
    assert(typeof query==='string'&&query.length<=500&&integer(limit,100)&&integer(offset,1000000,0));
    const state=payload(),own=state?.movement.exercises??[],merged=new Map(publicEntries.map(e=>[e.id,e]));for(const e of own)merged.set(e.id,asPublic(e));

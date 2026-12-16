@@ -6,8 +6,8 @@ export function fingerprint(p,dates){
  // Change token, not an authentication mechanism; CAS still protects writes.
  return [2166136261,3339675911,2654435761,2246822507].map(seed=>{let h=seed;for(let i=0;i<input.length;i++){h^=input.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16).padStart(8,'0');}).join('');
 }
-export function proposal(p,today,{id,revision,now}){
- const dates=recordedDates(p,today);if(dates.length<7)return null;const sourceDates=dates.slice(-7),items=[];
+export function proposal(p,today,{id,revision,now,sourceDates:manual}){
+ const dates=recordedDates(p,today);if(manual){if(!Array.isArray(manual)||manual.length<1||manual.length>7||new Set(manual).size!==manual.length||!manual.every(d=>dates.includes(d)))return null;}else if(dates.length<7)return null;const sourceDates=manual?[...manual].sort():dates.slice(-7),items=[];
  for(const date of sourceDates){const day=p.days[date],weekday=new Date(`${date}T12:00:00`).getDay()||7;
   if(day.rest)items.push({id:`${id}-rest-${date}`,sourceDate:date,sourceId:`rest-${date}`,weekday,title:'Ruhetag',kind:'rest',sportId:null,physio:false,selected:true,physioApproved:false,blocks:[],time:null});
   for(const entry of day.entries.filter(e=>movementKinds.includes(e.kind))){const s=entry.session,title=(s?.title||entry.note||'').trim().slice(0,100);if(!title)continue;

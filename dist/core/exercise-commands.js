@@ -5,6 +5,16 @@ const upsert=(arr,e)=>{const index=arr.findIndex(x=>x.id===e.id);if(index<0)arr.
 export function applyExerciseCommand(p,c,{today,now}){
  const v=c.payload??{},m=p.movement;
  switch(c.type){
+ case 'SESSION_REPLACE_OPEN':{
+  const s=m.drafts.find(s=>s.id===v.sessionId&&s.date===c.date);assert(s);
+  const index=s.blocks.findIndex(b=>b.id===v.blockId);assert(index>=0);const original=s.blocks[index],open=original.sets.filter(x=>!x.done);
+  assert(open.length>0&&id(v.newBlockId)&&!s.blocks.some(b=>b.id===v.newBlockId));exerciseValid(v.exercise);assert(!v.exercise.archived&&v.exercise.id!==original.exerciseId);
+  assert(v.confirmDiscardValues===true||!open.some(x=>['kg','reps','seconds','metres'].some(k=>x[k]!=null)));
+  const replacement={id:v.newBlockId,exerciseId:v.exercise.id,exercise:clone(v.exercise),side:original.side??null,equipmentConfig:v.exercise.equipment,sets:open.map((set,i)=>({id:`${v.newBlockId}-s${i}`,kind:set.kind,done:false,kg:null,reps:null,seconds:null,metres:null}))};
+  const done=original.sets.filter(x=>x.done);upsert(m.exercises,v.exercise);
+  if(done.length){original.sets=done;s.blocks.splice(index+1,0,replacement);}else s.blocks.splice(index,1,replacement);
+  break;
+ }
  case 'EXERCISE_FAVORITE':
   assert(id(v.exerciseId)&&typeof v.favorite==='boolean');m.favorites=m.favorites.filter(x=>x!==v.exerciseId);if(v.favorite)m.favorites.push(v.exerciseId);break;
  case 'SESSION_ADD_EXERCISES':{
@@ -22,7 +32,7 @@ export function applyExerciseCommand(p,c,{today,now}){
   else{assert(integer(v.seconds,3600));s.restTimer={id:c.id,seconds:v.seconds,startedAt:now.toISOString(),endsAt:new Date(now.getTime()+v.seconds*1000).toISOString()};}break;
  }
  case 'WEEK_PROPOSAL_BUILD':{
-  assert(c.date===today&&id(v.proposalId));const next=proposal(p,today,{id:v.proposalId,revision:c.revision,now});assert(next);m.weekProposal=next;break;
+  assert(c.date===today&&id(v.proposalId));const next=proposal(p,today,{id:v.proposalId,revision:c.revision,now,sourceDates:v.sourceDates});assert(next);m.weekProposal=next;break;
  }
  case 'WEEK_PROPOSAL_EDIT':{
   assert(c.date===today&&m.weekProposal?.id===v.proposalId,'CONFLICT');assert(fingerprint(p,m.weekProposal.sourceDates)===m.weekProposal.sourceFingerprint,'CONFLICT');weekItemsValid(v.items,m);m.weekProposal.items=clone(v.items);break;

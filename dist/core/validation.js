@@ -132,7 +132,7 @@ export function weekItemsValid(items,m){
 }
 function weekStateValid(m){
  m.favorites??=[];m.weekProposal??=null;m.weekPlan??=null;m.weekPlanHistory??=[];assert(unique(m.favorites)&&m.favorites.every(id));assert(Array.isArray(m.weekPlanHistory)&&m.weekPlanHistory.length<=1000);
- if(m.weekProposal){const p=m.weekProposal;keys(p,['id','sourceRevision','sourceFingerprint','sourceDates','items','createdAt']);assert(id(p.id)&&Number.isSafeInteger(p.sourceRevision)&&text(p.sourceFingerprint,200)&&unique(p.sourceDates)&&p.sourceDates.length===7&&p.sourceDates.every(validDate));assert(typeof p.createdAt==='string'&&Number.isFinite(Date.parse(p.createdAt)));weekItemsValid(p.items,m);}
+ if(m.weekProposal){const p=m.weekProposal;keys(p,['id','sourceRevision','sourceFingerprint','sourceDates','items','createdAt']);assert(id(p.id)&&Number.isSafeInteger(p.sourceRevision)&&text(p.sourceFingerprint,200)&&unique(p.sourceDates)&&p.sourceDates.length>=1&&p.sourceDates.length<=7&&p.sourceDates.every(validDate));assert(typeof p.createdAt==='string'&&Number.isFinite(Date.parse(p.createdAt)));weekItemsValid(p.items,m);}
  for(const p of [...m.weekPlanHistory,...(m.weekPlan?[m.weekPlan]:[])]){keys(p,['id','sourceProposalId','effectiveFrom','validUntil','items','createdAt']);assert(id(p.id)&&id(p.sourceProposalId)&&validDate(p.effectiveFrom)&&(p.validUntil==null||validDate(p.validUntil))&&typeof p.createdAt==='string'&&Number.isFinite(Date.parse(p.createdAt)));weekItemsValid(p.items,m);assert(p.items.length>0&&p.items.every(i=>i.selected));}
 }
 export function validateState(p) {

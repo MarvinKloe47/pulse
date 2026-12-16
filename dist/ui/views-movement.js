@@ -99,9 +99,11 @@ function moveView(ctx, s) {
       h('p', {class: 'hint'}, 'Startet eine neue Einheit mit denselben Übungen. Werte und Haken sind leer.'),
       recent.slice(0, 6).map(r => ctx.btn(`${sessionTitle(r.entry)} · ${f.relativeDayLabel(r.date, s.today)} wiederholen`,
         () => startSession(ctx, s, {from: r.entry}), {class: 'full', 'data-key': `again-${r.entry.id}`}))),
-    h('section', {class: 'stack'}, h('h2', {}, 'Neu'),
-      m.sports.map(sp => ctx.btn(`Neue Einheit: ${sp.name}`, () => startSession(ctx, s, {sport: sp}), {class: 'full', 'data-key': `new-${sp.id}`})),
-      m.physioEnabled && ctx.btn('Neue Physio-Einheit mit Übungen', () => startSession(ctx, s, {physio: true}), {class: 'full', 'data-key': 'new-physio'}),
+    h('section', {class: 'stack'}, h('h2', {}, 'Training starten'),
+      h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(128px,100%),1fr))',gap:'10px'}},
+      m.sports.map(sp => ctx.btn(sp.name, () => startSession(ctx, s, {sport: sp}), {class:'full',style:{background:'#ffad82',color:'#17171d',minHeight:'68px',overflowWrap:'anywhere'},'data-key': `new-${sp.id}`})),
+      m.physioEnabled && ctx.btn('Physio mit Übungen', () => startSession(ctx, s, {physio: true}), {class:'full',style:{background:'#84daff',color:'#17171d',minHeight:'68px'},'data-key':'new-physio'})),
+      h('h3',{},'Kurz erfassen'),
       m.physioEnabled && ctx.btn('Physio kurz notieren', () => ctx.openSheet('physio', {}, 'physio-quick'), {class: 'full', 'data-key': 'physio-quick'}),
       ctx.btn('Nur Dauer erfassen', () => ctx.openSheet('duration', {}, 'move-duration'), {class: 'full', 'data-key': 'move-duration'}),
       restControls(ctx, s)),
@@ -256,7 +258,7 @@ function blockCard(ctx, s, ses, b, bi, change, typing) {
     h('div', {class: 'card-head'},
       h('div', {}, h('h3', {}, `${bi + 1}. ${name}`),
         h('small', {}, [b.exercise?.equipment, METRICS[metric].label].filter(Boolean).join(' · '))),
-      h('div', {class: 'reorder'},
+      ses.blocks.length > 1 && h('div', {class: 'reorder'},
         ctx.btn('↑', () => change(() => { ses.blocks.splice(bi - 1, 0, ses.blocks.splice(bi, 1)[0]); ctx.ui.focusKey = `blk-${bi - 1 === 0 ? 'down' : 'up'}-${b.id}`; }), {'aria-label': `${name} nach oben`, disabled: bi === 0, 'data-key': `blk-up-${b.id}`}),
         ctx.btn('↓', () => change(() => { ses.blocks.splice(bi + 1, 0, ses.blocks.splice(bi, 1)[0]); ctx.ui.focusKey = `blk-${bi + 1 === ses.blocks.length - 1 ? 'up' : 'down'}-${b.id}`; }), {'aria-label': `${name} nach unten`, disabled: bi === ses.blocks.length - 1, 'data-key': `blk-down-${b.id}`}))),
     ses.physio && ctx.labeled('Seite', h('select', {'data-key': `side-${b.id}`, onChange: e => change(() => { b.side = e.target.value || null; })},
@@ -278,14 +280,14 @@ function blockCard(ctx, s, ses, b, bi, change, typing) {
               change(() => { set.done = !set.done; }, true);
             }}, ctx.icon.check())),
         ctx.ui.errors[errKey] && h('p', {class: 'err'}, ctx.ui.errors[errKey]),
-        h('div', {class: 'row'},
+        h('details', {}, h('summary',{style:{cursor:'pointer',minHeight:'44px',display:'flex',alignItems:'center',color:'#b4b4c2'}},set.kind==='warmup'?'Aufwärmsatz · Optionen ›':'Satzoptionen ›'),
           ctx.btn(set.kind === 'warmup' ? 'Arbeitssatz' : 'Aufwärmen', () => change(() => { set.kind = set.kind === 'warmup' ? 'work' : 'warmup'; }),
             {class: 'link', 'data-key': `kind-${set.id}`, 'aria-label': `Satz ${si + 1} ${set.kind === 'warmup' ? 'als Arbeitssatz' : 'als Aufwärmsatz'} markieren`}),
           ctx.btn('Löschen', () => change(() => { b.sets.splice(si, 1); }, true), {class: 'link', 'data-key': `del-set-${set.id}`, 'aria-label': `Satz ${si + 1} löschen`})));
     }),
-    h('div', {class: 'stack', style: {gap: '8px'}},
+    h('div', {style: {display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}},
       ctx.btn('+ Satz', () => change(() => { b.sets.push(emptySet()); }), {'data-key': `add-set-${b.id}`}),
-      ctx.btn('+ Satz mit letzten Werten', () => change(() => {
+      ctx.btn('Satz kopieren', () => change(() => {
         const src = b.sets[b.sets.length - 1];
         const n = emptySet(); if (src) for (const k of fields) n[k] = src[k];
         b.sets.push(n);
@@ -331,6 +333,99 @@ async function finish(ctx, s, ses, elapsed) {
 }
 
 // ---------- Übung hinzufügen (sheet) ----------
+// Pulse starter library. No network request or health data transfer.
+const catalog = [];
+function group(area, lines) {
+  for (const line of lines.trim().split('\n')) {
+    const [name,equipment,aliases,metric='kgReps'] = line.split('|');
+    catalog.push({name,area,equipment,aliases,metric});
+  }
+}
+group('Brust', `
+Butterfly|Maschine|pec deck chest fly fliegende
+Bankdrücken|Langhantel|bench press
+Bankdrücken|Kurzhanteln|dumbbell bench press
+Schrägbankdrücken|Kurzhanteln|incline bench press
+Schrägbankdrücken|Langhantel|incline bench press
+Brustpresse|Maschine|chest press
+Fliegende|Kurzhanteln|chest fly butterfly
+Kabelzug-Flys|Kabelzug|crossover cable fly butterfly
+Liegestütze|Körpergewicht|push ups pushups|reps
+Dips|Barren|chest dips|reps`);
+group('Beine', `
+Beinpresse|Maschine|leg press
+Beinstrecker|Maschine|leg extension
+Beinbeuger sitzend|Maschine|leg curl
+Beinbeuger liegend|Maschine|leg curl
+Kniebeugen|Langhantel|back squat
+Kniebeugen|Körpergewicht|squat|reps
+Hackenschmidt-Kniebeuge|Maschine|hack squat
+Frontkniebeuge|Langhantel|front squat
+Goblet Squat|Kurzhantel|kniebeuge
+Bulgarian Split Squat|Kurzhanteln|ausfallschritt
+Ausfallschritte|Kurzhanteln|lunges
+Hip Thrust|Langhantel|hüftheben gesäß po
+Rumänisches Kreuzheben|Langhantel|rdl romanian deadlift
+Wadenheben|Maschine|calf raise
+Abduktion|Maschine|abduktoren
+Adduktion|Maschine|adduktoren`);
+group('Rücken', `
+Latzug|Kabelzug|latziehen lat pulldown
+Latzug eng|Kabelzug|lat pulldown
+Klimmzüge|Klimmzugstange|pull ups pullups|reps
+Rudern sitzend|Kabelzug|seated cable row
+Rudern|Maschine|machine row
+Rudern vorgebeugt|Langhantel|bent over row
+Rudern einarmig|Kurzhantel|dumbbell row
+T-Bar-Rudern|Maschine|t bar row
+Kreuzheben|Langhantel|deadlift
+Rückenstrecken|Bank|hyperextensions|reps
+Überzüge|Kabelzug|pullover`);
+group('Schultern', `
+Schulterdrücken|Maschine|shoulder press
+Schulterdrücken|Kurzhanteln|shoulder press
+Military Press|Langhantel|overhead press
+Seitheben|Kurzhanteln|lateral raise
+Seitheben|Kabelzug|lateral raise
+Frontheben|Kurzhanteln|front raise
+Reverse Butterfly|Maschine|reverse pec deck rear delt
+Face Pulls|Kabelzug|hintere schulter
+Shrugs|Kurzhanteln|nackenheben`);
+group('Arme', `
+Bizepscurls|Kurzhanteln|biceps curls
+Bizepscurls|SZ-Stange|ez curls
+Hammercurls|Kurzhanteln|hammer curls bizeps
+Preacher Curls|Maschine|scott curls bizeps
+Trizepsdrücken|Kabelzug|pushdown triceps
+Trizepsstrecken über Kopf|Kabelzug|overhead triceps extension
+French Press|SZ-Stange|skull crusher trizeps
+Trizeps-Kickbacks|Kurzhanteln|kick backs`);
+group('Bauch', `
+Unterarmstütz|Körpergewicht|plank core|holdSec
+Seitstütz|Körpergewicht|side plank core|holdSec
+Crunches|Matte|crunch|reps
+Beinheben|Klimmzugstange|leg raise|reps
+Bauchpresse|Maschine|ab crunch
+Cable Crunch|Kabelzug|bauch
+Russian Twist|Matte|rotation|reps
+Sit-ups|Matte|situps|reps`);
+const normalize = value => String(value??'').toLowerCase().replace(/ß/g,'ss').replace(/([aou])e/g,'$1').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[- ]/g,'');
+const identity = x => [x.name,x.equipment,x.metric].map(normalize).join('|');
+function choices(lib,area,query,physio) {
+  const term = normalize(query);
+  const muscle = catalog.find(x=>normalize(x.area)===term)?.area;
+  const match = x => muscle ? normalize(x.area)===term : [x.name,x.area,x.equipment,x.aliases].some(v=>normalize(v).includes(term));
+  const owned = new Map(lib.map(x=>[identity(x),x]));
+  const results = lib.filter(x => (!area || area==='Meine' || x.area===area) && match(x));
+  if(!physio && area!=='Meine') for(const x of catalog) {
+    if((!area || x.area===area) && match(x)){
+      const ex=owned.get(identity(x)) || x;
+      if(!results.includes(ex))results.push(ex);
+    }
+  }
+  return results;
+}
+
 function exerciseSheet(ctx, {sessionId}) {
   const {h, f} = ctx;
   const s = ctx.snap();
@@ -339,8 +434,8 @@ function exerciseSheet(ctx, {sessionId}) {
   ctx.sheetForm(formId);
   const fm = ctx.form(formId, () => ({q: '', name: '', equipment: '', area: '', metric: ses?.physio ? 'reps' : 'kgReps', exId: f.uuid()}));
   const lib = (s.movement?.exercises ?? []).filter(x => !x.archived);
-  const q = fm.q.trim().toLowerCase();
-  const list = lib.filter(x => !q || [x.name, x.area, x.equipment].some(v => (v ?? '').toLowerCase().includes(q)));
+  const list = choices(lib,fm.areaFilter,fm.q,ses?.physio);
+  const limit = fm.limit || 8;
   const add = ex => {
     ses.blocks.push({id: uid(), exerciseId: ex.id, exercise: {name: ex.name, equipment: ex.equipment ?? '', metric: ex.metric, area: ex.area ?? ''}, side: null, sets: [emptySet()]});
     persist(ctx, ses, {now: true});
@@ -360,11 +455,33 @@ function exerciseSheet(ctx, {sessionId}) {
   const offer = fm._offer && lib.find(x => x.id === fm._offer);
   return h('div', {class: 'stack'},
     h('h2', {id: 'sheet-title'}, 'Übung hinzufügen'),
-    lib.length > 0 && [
-      ctx.labeled('Suchen', ctx.input(formId, 'q', {type: 'search', 'data-autofocus': '', onInput: e => { fm.q = e.target.value; ctx.ui.focusKey = `${formId}.q`; ctx.render(); }}), 'Name, Muskelgruppe oder Gerät'),
-      list.length ? h('ul', {class: 'list'}, list.map(x => h('li', {},
-        h('div', {class: 'grow'}, h('strong', {}, x.name), h('div', {class: 'muted'}, [x.area, x.equipment, METRICS[x.metric]?.label].filter(Boolean).join(' · '))),
-        ctx.btn('Hinzufügen', () => add(x), {'data-key': `pick-${x.id}`, 'aria-label': `${x.name} hinzufügen`})))) : h('p', {class: 'muted'}, 'Keine passende Übung.')],
+    ctx.btn(fm.custom ? 'Zurück zur Auswahl' : '+ Eigene Übung', () => {
+      fm.custom = !fm.custom;
+      if(fm.custom && !fm.name) fm.name = fm.q.trim().slice(0,50);
+      ctx.ui.focusKey = fm.custom ? 'exercise.name' : 'exercise.q';ctx.render();
+    },{class:'full', disabled:ctx.busy(formId)}),
+    !fm.custom && [
+      ctx.input(formId,'q',{type:'search',placeholder:'Übung oder Gerät suchen','aria-label':'Übung suchen', 'data-autofocus':'',onInput:()=>{fm.limit=8;ctx.ui.focusKey='exercise.q';ctx.render();}}),
+      !ses.physio && h('div',{style:{display:'flex',gap:'6px',overflowX:'auto',padding:'3px'}},
+        ['','Meine',...new Set(catalog.map(x=>x.area))].map(area=>ctx.btn(area||'Alle',()=>{
+          fm.areaFilter=area;fm.limit=8;ctx.ui.focusKey='group-'+area;ctx.render();
+        },{class:(fm.areaFilter||'')===area?'primary':'','aria-pressed':String((fm.areaFilter||'')===area),'data-key':'group-'+area,style:{flex:'none',minHeight:'44px'}}))),
+      ctx.errorFor(formId),
+      list.length ? list.slice(0,limit).map(x=>ctx.btn(
+        h('span',{style:{display:'block',textAlign:'left'}},h('strong',{},x.name),
+          h('span',{style:{display:'block',fontSize:'13px',fontWeight:'400'}},[x.area,x.equipment,METRICS[x.metric]?.label].filter(Boolean).join(' · '))),
+        async ()=>{
+          if(ctx.busy(formId))return;
+          if(x.id)return add(x);
+          const {name,area,equipment,metric}=x;
+          fm.ids ??= {};
+          const ex={name,area,equipment,metric,id:fm.ids[identity(x)]??=uid(),archived:false};
+          const res=await ctx.run(formId,'EXERCISE_SAVE',ex,{quiet:true,date:ctx.today()});
+          if(res.ok && ctx.ui.sheet?.params?.sessionId===sessionId)add(ex);
+        },{class:'full',disabled:ctx.busy(formId),'data-key':'pick-'+(x.id||identity(x).replaceAll('|','-')),'aria-label':[x.name,x.equipment,'hinzufügen'].join(' ')}))
+        : h('p',{class:'muted'},'Keine Treffer. Du kannst oben eine eigene Übung anlegen.'),
+      list.length>limit && ctx.btn('Mehr anzeigen',()=>{fm.limit=limit+10;ctx.render();},{class:'full'})],
+    fm.custom && [
     h('h3', {style: {marginTop: '8px'}}, 'Eigene Übung anlegen'),
     h('form', {class: 'stack', onSubmit: create, novalidate: true},
       ctx.labeled('Name', ctx.input(formId, 'name', {maxlength: 50, placeholder: ses?.physio ? 'Eigene Übung' : 'Zum Beispiel Butterfly', 'data-autofocus': lib.length ? null : ''}), null, `${formId}.name`),
@@ -377,7 +494,7 @@ function exerciseSheet(ctx, {sessionId}) {
           ctx.btn('Trotzdem neu', () => { fm._forceNew = true; fm._offer = null; ctx.render(); }, {class: 'ghost', 'data-key': 'force-new'}))),
       ctx.errorFor(formId),
       h('button', {type: 'submit', class: 'primary full', 'data-key': 'ex-create', disabled: ctx.busy(formId)}, 'Anlegen und hinzufügen'),
-      ctx.btn('Abbrechen', () => ctx.closeSheet(), {class: 'ghost full', 'data-key': 'sheet-cancel'})));
+      ctx.btn('Abbrechen', () => ctx.closeSheet(), {class: 'ghost full', 'data-key': 'sheet-cancel'}))]);
 }
 
 function discardSheet(ctx, {sessionId}) {

@@ -1,0 +1,610 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pulse Training · Konzept</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1100px;padding:4vw 3vw;background:#f8f8f6;color:#24242b;font:16px/1.6 system-ui}h1,h2,h3{letter-spacing:-.04em;line-height:1.15}h1{font-size:clamp(38px,6vw,72px);margin:0}h2{font-size:30px;margin:55px 0 18px;border-top:1px solid #ccc;padding-top:24px}h3{font-size:22px}a{color:#52319b}table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:13px;border-bottom:1px solid #dadade;vertical-align:top;overflow-wrap:anywhere}th{background:#24242b;color:white}td:first-child{font-weight:650}li{margin:8px 0}.stage{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:32px}.phone{display:flex;flex-direction:column;gap:12px;padding:19px;border-radius:28px;background:#17171d;color:white;font-size:15px;line-height:1.35}.phone b{color:#d1fc65;font-size:27px;letter-spacing:-1px}.phone h3{margin:2px 0;font-size:24px}.phone small{display:block;color:#b4b4c2;font-size:12px;margin:3px 0}.tile,.hero,.swap,.phone strong{padding:14px;border-radius:15px;background:#2a2a33}.hero,.swap{background:#ffad82;color:#17171d;font-weight:800;font-size:19px}.swap{background:#c6adff}.hero small,.swap small{color:#17171d;font-weight:500}.phone strong,em,i{background:#d1fc65;color:#17171d;text-align:center;font-style:normal;border-radius:14px}.phone strong{margin-top:auto}em{padding:5px 10px}.chips{margin:8px 0}i{float:right;padding:5px 10px}.sets{display:grid;align-items:center;text-align:center;grid-template-columns:1fr 2fr 1fr 1fr 1fr;gap:12px 3px;padding:10px 0}.sets span{padding:8px 0;background:#2a2a33;border-radius:9px}progress{width:100%;accent-color:#17171d}.caption{font-size:13px;color:#656574}@media(max-width:850px){.stage{grid-template-columns:1fr}.phone{width:min(100%,390px);margin:auto}table{display:block;overflow:auto}td{min-width:120px}}@media print{body{font-size:12px}.stage{grid-template-columns:repeat(3,1fr)}.phone{font-size:11px;padding:12px}tr,.stage{break-inside:avoid}h2,h3{break-after:avoid}*{print-color-adjust:exact}}
+</style>
+<h1 id="pulse-training">Pulse Training</h1>
+<p><strong>Produkt- und Bedienkonzept · Entwurf 1 · 16. Dezember
+2026</strong></p>
+<p>Ein gutes Trainingstagebuch lässt sich zwischen zwei Sätzen mit einer
+Hand bedienen. Wer eine Übung zum ersten Mal sieht, kann sich die
+Bewegung in Ruhe ansehen. Wer sie kennt, kommt direkt zu seinen
+Werten.</p>
+<div class="stage">
+<div class="phone"><b>pulse.</b><small>01　AUSWAHL</small><h3>Übungen wählen</h3><div class="tile">Suche nach Übung oder Gerät</div><div class="chips"><em>Brust</em>　Rücken　Beine</div>
+<div class="tile"><i>1</i>Butterfly<small>Maschine · Brust</small></div><div class="tile"><i>2</i>Bankdrücken<small>Langhantel · Brust</small></div><div class="tile"><i>3</i>Schrägbankdrücken<small>Kurzhanteln · Brust</small></div><div class="tile">Brustpresse<small>Maschine · Brust</small></div><strong>3 Übungen hinzufügen</strong></div>
+<div class="phone"><b>pulse.</b><small>02　BRUSTTRAINING　·　18:42 MIN</small><h3>Butterfly</h3><div class="hero">Maschine 04<small>Übung 2 von 3　 ·　1 Satz erledigt</small><progress value="1" max="3"></progress></div><div class="sets"><small>Satz</small><small>Zuletzt</small><small>kg</small><small>Wdh.</small><span></span><span>1</span>35 × 12<span>35</span><span>12</span><em>✓</em><span>2</span>35 × 10<span>–</span><span>–</span><span>○</span><span>3</span>30 × 12<span>–</span><span>–</span><span>○</span></div><div class="tile">＋ Satz　　　 Kopieren</div><strong>Übung tauschen</strong></div>
+<div class="phone"><b>pulse.</b><small>03　FÜR HEUTE ÄNDERN</small><h3>Gerät besetzt?</h3><div class="tile">Später weitermachen<small>Butterfly ans Ende verschieben</small></div><div class="swap">Kabelzug-Flys<small>Brust · Kabelzug<br>Gleiche Armbewegung, anderes Gerät</small></div><p>Dein erster Satz bleibt bei Butterfly. Die zwei offenen Sätze wechseln zum Kabelzug.</p><small>Vorlage bleibt unverändert.</small><strong>2 offene Sätze tauschen</strong></div>
+</div><p class="caption">Drei statische Ansichten des Entwurfs · Beispielwerte · keine aktive Trainingssitzung</p>
+<h2 id="01--ein-abend-im-gym">01 / Ein Abend im Gym</h2>
+<p>Marvin öffnet im Studio seine Vorlage „Brust“. Heute ist die
+Butterfly-Maschine besetzt. Er stellt die Übung zurück, startet mit
+Bankdrücken und kommt später wieder. Die Maschine ist immer noch belegt.
+Über „Tauschen“ findet er Kabelzug-Flys. Er sieht seine letzten Werte
+vom Kabelzug. Beim nächsten Brusttraining steht Butterfly wieder auf dem
+Plan.</p>
+<p>Daran messen wir den Entwurf. Die App muss beide Entscheidungen
+leicht machen. „Später“ ändert die Reihenfolge. „Tauschen“ ändert die
+Übung für heute. Die Vorlage bleibt in beiden Fällen erhalten.</p>
+<h2 id="02--was-sich-gegenüber-den-screenshots-ändert">02 / Was sich
+gegenüber den Screenshots ändert</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Heute sichtbar</th>
+<th>Vorschlag für Pulse</th>
+<th>Ziel</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Sechs fast gleich aussehende Buttons</td>
+<td>Ein großer Einstieg für die nächste Aktion, kleinere Karten für
+andere Sportarten</td>
+<td>Richtige Aktion sofort erkennen</td>
+</tr>
+<tr class="even">
+<td>Titel und Sportart vor jedem Satz</td>
+<td>Kompakter Kopf mit frei änderbarem Titel. Gewählte Sportart
+übernehmen</td>
+<td>Mehr Platz für die Übung</td>
+</tr>
+<tr class="odd">
+<td>Pfeile auch bei nur einer Übung</td>
+<td>Sortieren in der Trainingsübersicht ab zwei Übungen</td>
+<td>Ruhigere Satzeingabe</td>
+</tr>
+<tr class="even">
+<td>Aufwärmen und Löschen unter jedem Satz</td>
+<td>Satznummer öffnet ein beschriftetes Menü. Löschen mit
+Rückgängig</td>
+<td>Weniger Fehlbedienungen</td>
+</tr>
+<tr class="odd">
+<td>Zwei große Buttons pro Satzblock</td>
+<td>„+ Satz“ und „Kopieren“ nebeneinander</td>
+<td>Eine Hand bleibt frei</td>
+</tr>
+<tr class="even">
+<td>Technische Moduslinks auf jeder Seite</td>
+<td>Modus im Profil ändern, Speicherstatus im Entwurf sichtbar
+lassen</td>
+<td>Platz für Titel und Zeit</td>
+</tr>
+</tbody>
+</table>
+<p>Die MCI-Referenz betrifft die visuelle Übungserklärung und das
+Austauschen von Übungen. Das Layout, Pip, die Farben und die Abläufe
+gehören zu Pulse. Die Beispiele enthalten frei erfundene
+Trainingswerte.</p>
+<h2 id="03--einstieg-und-navigation">03 / Einstieg und Navigation</h2>
+<p><strong>Heute · Training · Woche · Regal · Profil</strong> als untere
+Navigation. Training erscheint, sobald Sport oder Physio aktiv ist. Ohne
+beide Module bleiben die bisherigen vier Ziele. Im laufenden Training
+ersetzt eine kompakte Leiste für die Einheit die allgemeine Navigation.
+„Minimieren“ führt zurück zu Heute. Eine sichtbare Leiste „Training
+fortsetzen“ bringt den Nutzer wieder zum selben Satz.</p>
+<p>Die oberste Karte folgt einer festen Reihenfolge.</p>
+<ol type="1">
+<li>Offener Entwurf mit Titel, vergangener Zeit und letzter Übung. Bei
+mehreren Entwürfen zuletzt bearbeiteten hervorheben und die übrigen
+anzeigen.</li>
+<li>Heute geplante Einheit mit „Starten“ und „Ansehen“. Mehrere Termine
+bleiben getrennt.</li>
+<li>Ohne Plan „Letztes Training wiederholen“. Beim ersten Besuch
+„Training zusammenstellen“.</li>
+<li>Darunter eigene Vorlagen, Sportarten und Kurzprotokoll. „Heute
+Pause“ bleibt erreichbar. Ein bestehender Entwurf wird dabei niemals
+gelöscht.</li>
+</ol>
+<p><strong>Erstes Training</strong> · Fitnessstudio → Brust → Übungen
+markieren → „3 Übungen hinzufügen“. Pulse schlägt „Brusttraining“ als
+editierbaren Titel vor. Bei gemischter Auswahl „Mein Training“. Kein
+Pflichtformular vor der ersten Übung. Abbrechen vor dem Übernehmen
+hinterlässt keinen sichtbaren leeren Entwurf.</p>
+<p><strong>Wiederholung</strong> · Training → „Brust starten“.
+Reihenfolge und geplante Satzzahl übernehmen. Die letzten Werte stehen
+daneben. Heutige Eingaben und Haken sind leer.</p>
+<p><strong>Andere Sportarten</strong> · Fußball öffnet Training oder
+Spiel, Dauer und optionale Notiz. Lauftraining öffnet Dauer und
+optionale Distanz. Kein Umweg durch Kraftübungen. Physio öffnet
+ausschließlich aktivierte eigene Routinen und eigene Übungen.</p>
+<h2 id="04--übungsbibliothek">04 / Übungsbibliothek</h2>
+<p>Die Bibliothek öffnet bildschirmfüllend. Oben bleiben Suche und
+Anzahl ausgewählter Übungen sichtbar. Unten steht der primäre Button
+über der sicheren Bildschirmkante. Er erscheint erst bei einer Auswahl.
+Die Tastatur darf weder die aktive Zeile noch den Button verdecken.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Bedienung</th>
+<th>Verhalten</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Suche</td>
+<td>Deutsche und englische Namen, Synonyme, Geräte. „Pec Deck“ findet
+Butterfly, „Beinpresse“ auch über „Leg Press“.</td>
+</tr>
+<tr class="even">
+<td>Schnellzugriff</td>
+<td>Alle, Zuletzt, Favoriten, Eigene. Auf leerem Profil nur sinnvolle
+Abschnitte anzeigen.</td>
+</tr>
+<tr class="odd">
+<td>Muskelgruppe</td>
+<td>Brust, Rücken, Beine, Schultern, Arme, Bauch. Auswahl als Textchips
+oder per Körperansicht. Ein aktiver Filter ist immer als löschbarer Chip
+sichtbar.</td>
+</tr>
+<tr class="even">
+<td>Gerätefilter</td>
+<td>Nur verfügbare Kategorien aus dem Katalog. Kombination mit Muskel
+und Suchtext schränkt die Treffer ein.</td>
+</tr>
+<tr class="odd">
+<td>Übungszeile</td>
+<td>Miniatur, Name, Gerät, Auswahlkreis. Tipp auf Zeile markiert. Eigene
+Info-Taste öffnet Details. Keine verschachtelten Buttons.</td>
+</tr>
+<tr class="even">
+<td>Auswahl</td>
+<td>Über Such- und Filterwechsel erhalten. Nummern zeigen die
+Reihenfolge. „Auswahl ansehen“ erlaubt Entfernen und Umsortieren vor dem
+Hinzufügen.</td>
+</tr>
+<tr class="odd">
+<td>Ohne Treffer</td>
+<td>„Filter löschen“ oder „Eigene Übung erstellen“ mit übernommenem
+Suchbegriff. Zurück erhält die bisherige Auswahl.</td>
+</tr>
+</tbody>
+</table>
+<p>Doppelte Auswahl derselben ID wird verhindert. Eine schon im Training
+enthaltene Übung ist als „Bereits dabei“ markiert. Zwei gleichnamige
+Übungen mit verschiedenen Geräten bleiben unterscheidbar. Nicht
+gespeicherte Auswahl beim Schließen erst nachfragen, wenn wirklich eine
+Auswahl verloren geht.</p>
+<h3 id="körperansicht">Körperansicht</h3>
+<p>„Muskeln“ öffnet eine eigene Ansicht mit Vorder- und Rückseite. Die
+erste Fassung verwendet eine selbst gestaltete, beschriftete
+2D-Silhouette. Tippen auf Brust setzt denselben Filter wie der Chip
+„Brust“. Kleine Regionen sind auch per Liste auswählbar. Ausgewählt
+bedeutet farbig hervorgehoben, beschriftet und mit einem Haken
+markiert.</p>
+<p>Eine spätere drehbare 3D-Figur ergänzt die Ansicht. Keine 3D-Ladezeit
+vor der Suche. Gerät ohne 3D-Unterstützung, langsames Netz oder
+reduzierte Bewegung führen zur statischen Variante. Die Körperansicht
+zeigt die Auswahl, kein berechnetes Maß für Muskelermüdung.</p>
+<h2 id="05--übung-verstehen">05 / Übung verstehen</h2>
+<p>Ein Tipp auf Info öffnet die Übungsdetails. Zurück stellt Suchtext,
+Scrollposition und Auswahl wieder her. Beim Öffnen aus einer laufenden
+Einheit bleiben die eingegebenen Werte erhalten.</p>
+<ul>
+<li><strong>Bewegung</strong> · Vorschau mit Wiedergabe, Pause und
+Replay. Bei reduzierter Bewegung nur auf Anfrage abspielen. Ohne
+Bewegungssequenz ein lizenziertes Standbild oder ein eigenes
+Gerätezeichen zeigen.</li>
+<li><strong>Überblick</strong> · Übungsname, Gerät, Hauptmuskel,
+unterstützende Muskelgruppen, Messart. Angaben nur anzeigen, wenn sie
+vorliegen.</li>
+<li><strong>Ausführung</strong> · Geprüfte Hinweise zu Ausgangsposition,
+Bewegung und typischen Fehlern. Fremdsprachige Texte kennzeichnen. Keine
+erfundenen Anweisungen bei Lücken.</li>
+<li><strong>Mein Verlauf</strong> · Letzte vergleichbare Einheit,
+bestätigte Arbeitssätze und Bestwerte für genau diese Gerätevariante.
+Warm-up separat. Ohne Historie „Zum ersten Mal hier“.</li>
+<li><strong>Alternativen</strong> · Vergleichbare Übungen mit Begründung
+und Ausstattung. Aus der Bibliothek „Auswählen“, aus dem Training „Für
+heute tauschen“.</li>
+</ul>
+<h2 id="06--während-des-trainings">06 / Während des Trainings</h2>
+<p><strong>Fokusansicht</strong> · Einmalig geöffnete Einheit zeigt die
+aktuelle Übung, etwa „2 von 5 · Butterfly“. Oben befinden sich Zeit und
+Übersicht. Eine kleine Medienvorschau lässt sich vergrößern. Die
+Satztabelle bekommt Vorrang vor Animationen. Beim Tippen in ein
+Zahlenfeld klappt die Vorschau ein.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Satz</th>
+<th>Letztes Mal</th>
+<th>kg heute</th>
+<th>Wdh. heute</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>35 × 12</td>
+<td>35</td>
+<td>12</td>
+<td>Erledigt</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>35 × 10</td>
+<td>35</td>
+<td>11</td>
+<td>Erledigt</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>30 × 12</td>
+<td>offen</td>
+<td>offen</td>
+<td>Aktiv</td>
+</tr>
+</tbody>
+</table>
+<p>„Letztes Mal“ übernimmt die Werte der passenden Satzposition erst
+nach Tipp. „Kopieren“ nimmt den letzten vollständigen heutigen Satz.
+Beide setzen keinen Haken. Ohne passenden Vergleich erscheint ein
+Strich. Dezimalkomma bei kg akzeptieren. Für Körpergewicht nur
+Wiederholungen, für Halteübungen nur Sekunden. Ungültige Eingaben
+bleiben zur Korrektur stehen.</p>
+<p><strong>Beim Abhaken</strong> · Werte prüfen, einmal speichern, Haken
+bestätigen und den nächsten Satz sichtbar machen. Kein automatischer
+Wechsel der Übung. „Weiter“ nach dem letzten Satz oder „+ Satz“. Eine
+Korrektur bleibt direkt möglich. Kein Vollbildjubel mitten im
+Training.</p>
+<p><strong>Pausentimer</strong> · Standardmäßig aus. Bei Aktivierung
+wählt der Nutzer seine Dauer. Start nach bestätigtem Satz, optional +15
+Sekunden oder Überspringen. Ein Wechsel der Übung beeinflusst einen
+laufenden Timer nicht. Nach Hintergrundbetrieb aus dem Endzeitpunkt
+rekonstruieren. Bei Ablauf kein automatischer Haken. Ohne
+Hintergrundberechtigung keine Alarmgarantie.</p>
+<p><strong>Übersicht</strong> · Alle Übungen mit Status, bestätigten
+Sätzen und Fortschritt anzeigen. Direkt anspringen, verschieben, später
+machen, hinzufügen oder tauschen. Wischen als Zusatz zu sichtbaren
+Tasten. Keine Wischgeste während der Zahleneingabe. Rückkehr zum letzten
+aktiven Feld.</p>
+<h3 id="wenn-ein-gerät-besetzt-ist">Wenn ein Gerät besetzt ist</h3>
+<table>
+<thead>
+<tr class="header">
+<th>Entscheidung</th>
+<th>Wirkung heute</th>
+<th>Wirkung künftig</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Später</td>
+<td>Noch offene Übung nach hinten schieben</td>
+<td>Vorlage bleibt</td>
+</tr>
+<tr class="even">
+<td>Für heute tauschen</td>
+<td>Ersatz mit eigener Historie und leeren Eingaben</td>
+<td>Vorlage bleibt</td>
+</tr>
+<tr class="odd">
+<td>Überspringen</td>
+<td>Offen gebliebenen Teil kennzeichnen, keine erfundenen Sätze</td>
+<td>Vorlage bleibt</td>
+</tr>
+<tr class="even">
+<td>Vorlage aktualisieren</td>
+<td>Änderungen im Abschluss einzeln prüfen</td>
+<td>Erst nach Bestätigung neue Version</td>
+</tr>
+</tbody>
+</table>
+<p>Bei bereits bestätigten Sätzen bleibt der ursprüngliche Block mit
+seinen Werten bestehen. Nur den offenen Teil durch einen neuen Block
+ersetzen. Beispiel „Butterfly 1 Satz erledigt · Kabelzug-Flys 2 offen“.
+Ein Wechsel übernimmt weder Gewicht noch Bestleistung. Rückgängig darf
+neu eingegebene Werte niemals still löschen.</p>
+<p><strong>Vorschlagslogik</strong> · Zuerst redaktionell zugeordnete
+Bewegungsvarianten, darunter nach verfügbarem Gerät und passender
+Messart sortieren. Den Grund anzeigen, etwa „Brust · horizontale
+Armführung · Kabelzug“. Ein Treffer nur über die Muskelgruppe heißt
+„Weitere Brustübungen“. Er gilt nicht automatisch als gleichwertig. In
+Physio keine automatischen Tauschempfehlungen.</p>
+<h2 id="07--abschluss-wiederholung-und-woche">07 / Abschluss,
+Wiederholung und Woche</h2>
+<p>„Training abschließen“ öffnet eine Zusammenfassung. Noch offene Sätze
+klar benennen. „Weitertrainieren“ oder „Nur erledigte Sätze speichern“.
+Zeit bestätigen. Erst nach erfolgreichem Speichern Dauer, Arbeitssätze
+und gegebenenfalls +50 XP zeigen. Ein zweites Training am selben Tag
+bleibt vollständig sichtbar, bringt aber keine zusätzlichen
+Bewegungs-XP.</p>
+<p>Volumen nur für gültige Arbeitssätze mit Gewicht und Wiederholungen
+ausweisen. Keine Schätzung für Körpergewicht. Unterschiedliche Geräte
+getrennt vergleichen. „Als Vorlage sichern“ kopiert Reihenfolge und
+gewünschte Satzzahl. Ist-Werte, Schmerzen und Haken bleiben an der
+ursprünglichen Einheit.</p>
+<h3 id="entscheidung-zum-wochenplan">Entscheidung zum Wochenplan</h3>
+<p>Zwei Zeitpunkte lösen zwei unterschiedliche Aktionen aus. Der ältere
+Entwurf und der neue technische Vertrag werden dadurch miteinander
+vereinbar.</p>
+<ol type="1">
+<li>Nach sieben verstrichenen lokalen Kalendertagen erscheint ein
+Rückblick, auch bei nur drei Trainingstagen. Wer möchte, kann daraus
+sofort manuell eine Woche erstellen. Keine Aufforderung, fehlende Tage
+mit Training zu füllen.</li>
+<li>Der automatische Vorschlag folgt dem technischen Vertrag nach sieben
+verschiedenen dokumentierten Tagen. Abgeschlossene Bewegung oder bewusst
+erfasste Pause zählen, auch wenn die Tage nicht aufeinanderfolgen. Ein
+leerer Tag bleibt unbekannt.</li>
+<li>Zeigen mehrere Quelltage auf denselben Wochentag, lässt Pulse die
+Auswahl prüfen. Keine doppelte Belegung ohne bewusste Auswahl.
+Einzelspiele und Physio bleiben zunächst abgewählt. Wochenplan immer
+erst nach Bestätigung aktivieren. „Nur heute“ und „Ab jetzt jede Woche“
+getrennt anbieten.</li>
+</ol>
+<p><strong>Beispiel</strong> · Mo Brust, Mi Fußball, Fr Rücken. Am
+nächsten Montag steht „3 Einheiten in deiner ersten Woche“. Die drei
+Einheiten lassen sich als Vorlage auswählen. Der automatische Vorschlag
+bleibt aus, bis sieben dokumentierte Tage vorliegen. Niemand muss
+siebenmal trainieren.</p>
+<h2 id="08--visuelles-system-und-bewegung">08 / Visuelles System und
+Bewegung</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Element</th>
+<th>Entwurf</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Oberfläche</td>
+<td>#17171D als Fläche, #2A2A33 für Karten, #FAFAF6 für Text. Limette
+#D1FC65 für die nächste Aktion, Apricot #FFAD82 für Training, Blau
+#84DAFF für Physio.</td>
+</tr>
+<tr class="even">
+<td>Typografie</td>
+<td>Inter oder Systemschrift. Titel 26–30 px, Eingaben ab 16 px, gleich
+breite Ziffern für Zeiten und Lasten.</td>
+</tr>
+<tr class="odd">
+<td>Touch</td>
+<td>Mindestens 44 × 44 CSS-Pixel. Auswahlzustand zusätzlich über Nummer,
+Haken oder Text.</td>
+</tr>
+<tr class="even">
+<td>Bewegung</td>
+<td>Auswahl 120 ms, Aufklappen 180 ms, Ansichtswechsel 240 ms. Bei
+reduzierter Bewegung direkt wechseln.</td>
+</tr>
+<tr class="odd">
+<td>Pip</td>
+<td>Begrüßung und Abschluss. Während der Sätze nur bei Bedarf. Keine
+Überlagerung von Eingaben.</td>
+</tr>
+<tr class="even">
+<td>Schmale Displays</td>
+<td>Bei 320 px Vergleichswert als zweite Zeile, statt Felder
+zusammenzudrücken. Bei großer Schrift gestapelte Zeilen.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="09--katalog-und-medien">09 / Katalog und Medien</h2>
+<p>Der vorhandene Katalog mit 62 Varianten ist die erste inhaltliche
+Basis. Der genaue Bestand ergibt sich aus dem aktiven Katalog. Keine
+doppelte Pflege im UI und im Core. Zugriff über die Exercise Engine. Die
+Suche bleibt lokal. Externe Anbieter bekommen keine Nutzer-, Trainings-
+oder Physiodaten.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Stufe</th>
+<th>Inhalt</th>
+<th>Voraussetzung</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A · Sofort nutzbar</td>
+<td>Lokale Namen, deutsche und englische Suchwörter, Geräte, Messart,
+eigene Übungen</td>
+<td>Stabile IDs, lokale Suche und Fallback bei leerem Katalog</td>
+</tr>
+<tr class="even">
+<td>B · Visuelle Übungen</td>
+<td>Zehn häufige Übungen mit eigenen oder freigegebenen Bildern und
+geprüften Erklärungen</td>
+<td>Autor, Originalquelle, Lizenz, Änderungsvermerk und Prüfung pro
+Medium</td>
+</tr>
+<tr class="odd">
+<td>C · Bewegungen</td>
+<td>Kurze steuerbare Clips oder eigene 3D-Animationen für dieselben zehn
+Übungen</td>
+<td>Nutzungsrechte, fachliche Sichtung, Standbild, Ladezeit auf dem
+iPhone geprüft</td>
+</tr>
+<tr class="even">
+<td>D · Ausbau</td>
+<td>Weitere Übungen und drehbare Muskelansicht</td>
+<td>Erst nach erfolgreichem Pilot und geklärten Medienrechten</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pilot-Auswahl</strong> · Butterfly, Bankdrücken, Brustpresse,
+Kabelzug-Flys, Beinpresse, Beinbeuger, Latzug, sitzendes Rudern,
+Seitheben und Unterarmstütz. Diese Auswahl deckt verschiedene Geräte,
+eine Tauschgruppe und eine zeitbasierte Übung ab.</p>
+<p><strong>Quellenentscheidung</strong> · wger als Kandidat für einen
+versionierten, vorab geprüften Import. Free Exercise DB als ergänzenden
+Kandidaten prüfen. Vor Übernahme Dubletten, deutschsprachige Benennung,
+Gerätekonfiguration und Medienlizenz einzeln klären. Keine Abhängigkeit
+von einer Live-API beim Training. Keine fremden MCI-Assets
+einplanen.</p>
+<h2 id="10--übergabe-an-claude-und-codex">10 / Übergabe an Claude und
+Codex</h2>
+<p><strong>Gemeinsame Basis</strong> · Den GitHub-Vertrag der Exercise
+Engine vor der Umsetzung mit dem tatsächlichen Integrationsstand
+abgleichen. Ein dokumentierter Methodenname ist kein Nachweis einer
+fertigen Funktion. Die ältere Auswahlkomponente als Referenz behandeln.
+Keine zweite Katalogimplementierung daneben einbauen.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Oberfläche für Claude</th>
+<th>Vertrag für Codex</th>
+<th>Zusätzlicher Klärungsbedarf</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Einstieg und Fortsetzen</td>
+<td>drafts, templates, startSession, duration</td>
+<td>Leeren Entwurf bei Abbruch sauber behandeln</td>
+</tr>
+<tr class="even">
+<td>Bibliothek und Filter</td>
+<td>search, filters, favorites, recent, selection, addExercises</td>
+<td>Kombination mehrerer Filter und Erhalt der Auswahl beim
+Zurückgehen</td>
+</tr>
+<tr class="odd">
+<td>Medien und Details</td>
+<td>getExercise, catalogStatus, lastValues, personalBests</td>
+<td>Animation, Vorschaubild, Freigabestatus und Quellenanzeige
+ergänzen</td>
+</tr>
+<tr class="even">
+<td>Sätze und Pausen</td>
+<td>scheduleDraft, flushDraft, startRestTimer, stopRestTimer,
+restTimer</td>
+<td>Ungesicherte Werte vor Timerstart und Navigation abgleichen</td>
+</tr>
+<tr class="odd">
+<td>Ersetzen</td>
+<td>Neue Operation für Tausch oder validierte Änderung des Entwurfs</td>
+<td>Teilweise erledigte Blöcke, Undo, gerätebezogene Historie und
+Zuordnung der Alternativen</td>
+</tr>
+<tr class="even">
+<td>Abschluss</td>
+<td>finishSession, volume, saveTemplate</td>
+<td>Änderungen an einer Vorlage ausdrücklich bestätigen</td>
+</tr>
+<tr class="odd">
+<td>Woche</td>
+<td>weekProposal, buildWeekProposal, activateWeekPlan, weekPlan</td>
+<td>Separater Rückblick nach sieben Kalendertagen, manuelle Planung und
+Terminverschiebung</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Datenregeln</strong> · Fremd-IDs mit Quelle beibehalten, nie
+nur nach Name verknüpfen. Historische Übungsbezeichnung und
+Geräteeinstellung als Momentaufnahme speichern. Neue optionale Felder
+mit Altbeständen und dem Export testen. Keine Gesundheitsdaten im
+öffentlichen Katalog. Bei Konflikten aktuelle Eingabe erhalten,
+Änderungen zeigen und erneut bestätigen lassen. Bei Offline-Fehler im
+Cloudmodus keine erfolgreiche Buchung vortäuschen. Sitzung beim
+Kontowechsel leeren. Ein erneuter Versuch verwendet dieselbe
+Befehls-ID.</p>
+<p><strong>Figma vor Code</strong> · Claude entwirft zunächst Einstieg,
+Bibliothek, Übungsdetails, Satzansicht, Tausch und Abschluss für 390 px
+sowie die kritischen Varianten für 320 px. Zusätzliche Zustände für
+leere Bibliothek, fehlende Medien, Tastatur, Speicherfehler und große
+Schrift. Codex prüft parallel nur die Vertragslücken. Implementierung
+erst als eigener Auftrag.</p>
+<h2 id="11--was-vor-dem-nächsten-release-bestehen-muss">11 / Was vor dem
+nächsten Release bestehen muss</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Test</th>
+<th>Erwartetes Ergebnis</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>T01 · Vorlage</td>
+<td>Vom Training-Tab mit einem Tipp in die heutige Einheit. Keine
+voreingetragenen Ist-Werte.</td>
+</tr>
+<tr class="even">
+<td>T02 · Erstauswahl</td>
+<td>Brust filtern, Butterfly und Bankdrücken markieren, Gerät wechseln,
+dritte Übung wählen. Alle drei in gewählter Reihenfolge übernehmen.</td>
+</tr>
+<tr class="odd">
+<td>T03 · Suchqualität</td>
+<td>„Pec Deck“ findet Butterfly. „Rücken“ zählt Bankdrücken nicht als
+Rückenübung.</td>
+</tr>
+<tr class="even">
+<td>T04 · Eigene Übung</td>
+<td>Ohne Treffer neue Gerätevariante hinzufügen. Bisherige Auswahl
+bleibt.</td>
+</tr>
+<tr class="odd">
+<td>T05 · Schneller Satz</td>
+<td>Passende letzte Werte mit einem Tipp kopieren, mit zweitem Tipp
+bestätigen. Doppeltes Tippen dupliziert nichts.</td>
+</tr>
+<tr class="even">
+<td>T06 · Gerät besetzt</td>
+<td>Einen von drei Sätzen abschließen, zwei tauschen. Erster Satz
+bleibt. Ersatz erhält keine alten Gewichte.</td>
+</tr>
+<tr class="odd">
+<td>T07 · Timer</td>
+<td>Handy sperren und zurückkehren. Restzeit stimmt, keine automatische
+Buchung.</td>
+</tr>
+<tr class="even">
+<td>T08 · Unterbrechung</td>
+<td>Speichern, minimieren, neu öffnen. Gleiche Übung und Werte.
+Netzwerkfehler zeigt offenen Speicherstatus.</td>
+</tr>
+<tr class="odd">
+<td>T09 · Woche</td>
+<td>Drei dokumentierte Tage in sieben Kalendertagen ergeben Rückblick.
+Automatischen Vorschlag erst nach sieben erfassten Tagen anbieten.</td>
+</tr>
+<tr class="even">
+<td>T10 · Physio</td>
+<td>Nur Physio aktivieren. Keine Gym-Vorgaben, keine Tauschempfehlung,
+null und unbekannt getrennt.</td>
+</tr>
+<tr class="odd">
+<td>T11 · Zugang</td>
+<td>320, 390 und 430 px, große Schrift, Tastatur, reduzierte Bewegung
+und echtes iPhone. Jede Hauptaktion ohne Wischen bedienbar.</td>
+</tr>
+<tr class="even">
+<td>T12 · Abschluss</td>
+<td>Training zweimal bestätigen. Nur ein Abschluss, keine doppelten XP.
+Vorlagenänderung nur nach Auswahl.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Abnahme im Alltag</strong> · Einmal ohne Hilfe ein
+Brusttraining anlegen. Beim zweiten Durchgang Vorlage öffnen, Butterfly
+ersetzen und einen Satz korrigieren. Tippzahl, Rücksprünge und unklare
+Beschriftungen notieren. Erst danach weitere Animationen und zusätzliche
+Katalogquellen priorisieren.</p>
+<h2 id="referenzen">Referenzen</h2>
+<ul>
+<li><a
+href="https://github.com/MarvinKloe47/pulse/blob/feature/pulse-exercise-engine/contract/exercise-api.md">Pulse
+Exercise Engine · technischer Vertrag</a></li>
+<li><a
+href="https://www.figma.com/design/gNbu3TZK2PqN4oE4mATO20/Pulse?node-id=1-36">Pulse
+· Figma-Grunddesign</a></li>
+<li><a
+href="https://faq.mcisolutions.de/de-de/articles/231-wie-kann-ich-mein-training-bearbeiten">MCI
+· Training bearbeiten</a></li>
+<li><a
+href="https://faq.mcisolutions.de/de-de/articles/140-ich-kann-keine-ubung-machen">MCI
+· Übungen austauschen</a></li>
+<li><a href="https://wger.readthedocs.io/en/latest/api/api.html">wger ·
+API</a></li>
+<li><a href="https://github.com/yuhonas/free-exercise-db">Free Exercise
+DB · Repository</a></li>
+</ul>
+<p>Dieses Dokument ergänzt Abschnitt 09 des Pulse-Gesamtkonzepts. Es
+beschreibt einen Entwurf. Die dargestellten Funktionen und Prüffälle
+sind keine Release- oder Testbestätigung.</p>
+</html>

@@ -14,7 +14,8 @@ export const MOCK_CATALOG = [
   e('Butterfly', 'Pec Deck', 'Brust', 'Maschine', 'kgReps', {id: 'pulse:butterfly', terms: ['Fliegende', 'Chest Fly']}),
   e('Bankdrücken', 'Barbell Bench Press', 'Brust', 'Langhantel', 'kgReps', {id: 'pulse:bench-barbell', secondary: ['Schultern', 'Trizeps'],
     description: 'Testtext: Lege dich flach auf die Bank. Senke die Stange kontrolliert zur Brust und drücke sie wieder nach oben.',
-    images: [{url: 'data/images/test-bench.png', author: 'Testdaten', license: 'Testlizenz', licenseUrl: 'https://example.org/test-license', sourceUrl: 'https://example.org/test-image'}],
+    images: [{url: new URL('../../dist/core/data/images/test-bench.png', import.meta.url).href, // absolute like the real engine; file absent → own illustration
+      author: 'Testdaten', license: 'Testlizenz', licenseUrl: 'https://example.org/test-license', sourceUrl: 'https://example.org/test-image'}],
     provider: 'wger'}),
   e('Bankdrücken', 'Dumbbell Bench Press', 'Brust', 'Kurzhanteln', 'kgReps', {id: 'pulse:bench-dumbbell'}),
   e('Schrägbankdrücken', 'Incline Dumbbell Press', 'Brust', 'Kurzhanteln', 'kgReps', {id: 'pulse:incline-dumbbell'}),

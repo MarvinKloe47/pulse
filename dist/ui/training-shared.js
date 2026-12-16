@@ -86,7 +86,6 @@ export async function startSession(ctx, s, {template, from, planned, sport, phys
   const key = 'session-start';
   ctx.ui.pending[key] = {busy: true}; delete ctx.ui.errors[key]; ctx.render();
   const res = await e.startSession({sportId: sp?.id ?? null, physio: isPhysio, date: s.date,
-    ...(planned?.occurrenceId ? {occurrenceId: planned.occurrenceId} : {}),
     title: title ?? template?.title ?? from?.details?.title ?? planned?.title ?? (isPhysio ? 'Physio' : sp && sp.kind !== 'gym' ? sp.name : ''),
     type: type ?? (isPhysio ? 'therapy' : TYPE_OF[sp?.kind] ?? 'workout'),
     ...(template ? {templateRef: {id: template.id, version: template.version}} : {})});
@@ -193,7 +192,7 @@ export async function takeStored(ctx, ses) {
 export function cleanSession(ctx, ses) {
   const out = {};
   for (const [k, v] of Object.entries(ses)) if (!k.startsWith('_')) out[k] = v;
-  out.blocks = (ses.blocks ?? []).map(b => { const o = {}; for (const [k, v] of Object.entries(b)) if (!k.startsWith('_')) o[k] = v; o.sets = b.sets.map(({_raw, ...x}) => x); return o; });
+  out.blocks = (ses.blocks ?? []).map(b => { const o = {}; for (const [k, v] of Object.entries(b)) if (!k.startsWith('_')) o[k] = v; o.sets = b.sets.map(x => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('_')))); return o; });
   const stored = storedDraft(ctx, ses.id);
   if (stored?.restTimer != null) out.restTimer = stored.restTimer; else delete out.restTimer;
   return structuredClone(out);
@@ -203,8 +202,15 @@ export function cleanSession(ctx, ses) {
 /** Public catalog images live next to the core (dist/core/data/images); only same-origin relative paths are used. */
 export function imageUrl(img) {
   const u = String(img?.url ?? '');
-  if (!/^data\/images\/[\w.-]+\.(png|jpe?g|webp)$/i.test(u)) return null;
-  return new URL(`../core/${u}`, import.meta.url).href;
+  const file = /^(?:data\/images\/)([\w.-]+\.(?:png|jpe?g|webp))$/i.exec(u)?.[1];
+  if (file) return new URL(`../core/data/images/${file}`, import.meta.url).href;
+  // The engine hands out absolute URLs of its own bundled images; anything from another origin or path is not shown.
+  try {
+    const abs = new URL(u);
+    const own = new URL('../core/data/images/', import.meta.url);
+    if (abs.origin === own.origin && abs.pathname.startsWith(own.pathname) && /^[\w.-]+\.(png|jpe?g|webp)$/i.test(abs.pathname.slice(own.pathname.length))) return abs.href;
+  } catch {}
+  return null;
 }
 
 /**

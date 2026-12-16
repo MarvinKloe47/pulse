@@ -56,8 +56,11 @@ function moveView(ctx, s) {
   const blocked = ctx.busy('session-start') || s.day.rest;
   const gym = m.sports.find(sp => sp.kind === 'gym');
   let planned = [];
+  // Sessions carry no occurrence link (core rejects occurrenceId in drafts): a planned unit counts as started when a unit
+  // or draft with the same title exists today. Documented as interface gap in tests/ui/TRAINING-V2.md.
+  const sameTitle = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
   try { planned = (e?.weekPlan(s.date)?.occurrences ?? []).filter(o => o.date === s.date && o.kind !== 'rest'
-    && !units.some(u => u.details?.occurrenceId === o.occurrenceId) && !open.some(d => d.occurrenceId === o.occurrenceId)); } catch { planned = []; }
+    && !units.some(u => sameTitle(u.details?.title ?? u.note, o.title)) && !open.some(d => sameTitle(d.title, o.title))); } catch { planned = []; }
   const last = recent.find(r => !r.entry.details.physio);
   const startSport = sp => sp.kind === 'gym' ? ctx.openSheet('exercise', {sportId: sp.id}, `new-${sp.id}`)
     : ctx.openSheet('sportQuick', {sportId: sp.id}, `new-${sp.id}`);

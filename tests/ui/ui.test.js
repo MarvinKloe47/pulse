@@ -574,6 +574,23 @@ test('T05 Schneller Satz: tap "Letztes Mal", check, Kopieren, + Satz; warm-up an
   t.unmount();
 });
 
+test('invalid input is corrected in place and the stored draft never contains UI helper fields', async () => {
+  const t = await setup({scenario: 'training'});
+  await startTemplate(t);
+  const [id] = sets(t);
+  await t.type(`set-${id}-kg`, 'abc');
+  t.key(`set-${id}-kg`).dispatchEvent(new Event('blur')); await settle();
+  eq(t.key(`set-${id}-kg`).getAttribute('aria-invalid'), 'true', 'marked invalid, text kept');
+  await t.type(`set-${id}-kg`, '37,5');
+  await t.type(`set-${id}-reps`, '10');
+  await t.click(`done-${id}`); await settle(150);
+  const stored = draft(t).blocks[0].sets[0];
+  eq(Object.keys(stored).sort(), ['done', 'id', 'kg', 'kind', 'metres', 'reps', 'seconds'], 'only contract keys');
+  eq([stored.kg, stored.reps, stored.done], ['37.5', 10, true]);
+  eq(t.key('save-state').textContent, 'Gesichert');
+  t.unmount();
+});
+
 test('T06 Gerät besetzt: one done set stays, two open sets move empty to Kabelzug-Flys, template unchanged', async () => {
   const t = await setup({scenario: 'training'});
   await startTemplate(t);

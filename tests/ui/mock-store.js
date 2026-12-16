@@ -99,6 +99,16 @@ function seedTraining(s, today) {
     blocks: [{exerciseId: fly.id, exercise: fly, side: null, sets: 3}, {exerciseId: bench.id, exercise: bench, side: null, sets: 3}, {exerciseId: press.id, exercise: press, side: null, sets: 3}]});
 }
 
+// Same key rules as dist/core/validation.js sessionValid/blocksValid: unknown keys (UI helpers) are rejected.
+const only = (o, allowed) => o && typeof o === 'object' && Object.keys(o).every(k => allowed.includes(k));
+function sessionShapeValid(s) {
+  if (!only(s, ['id', 'date', 'templateRef', 'occurrenceId', 'sportId', 'physio', 'title', 'type', 'startedAt', 'minutes', 'blocks', 'pain', 'note', 'restTimer'])) return false;
+  if (s.occurrenceId != null) return false;
+  return (s.blocks ?? []).every(b => only(b, ['id', 'exerciseId', 'exercise', 'side', 'targets', 'pause', 'equipmentConfig', 'setCount', 'sets'])
+    && b.sets.every(x => only(x, ['id', 'kind', 'done', 'kg', 'reps', 'seconds', 'metres']) && ['warmup', 'work'].includes(x.kind)
+      && (!x.done || b.exercise?.metric !== 'kgReps' || (x.kg != null && x.reps != null))));
+}
+
 function blankDay() { return {entries: [], rest: false, checked: [], intakes: []}; }
 
 export function createMockStore(opts = {}) {
@@ -285,7 +295,7 @@ export function createMockStore(opts = {}) {
         if (!p.id || !p.title) return 'INVALID';
         st.movement.templates.push(clone(p)); return null;
       case 'SESSION_SAVE': {
-        const s = p.session; if (!s?.id) return 'INVALID';
+        const s = p.session; if (!s?.id || !sessionShapeValid(s)) return 'INVALID';
         const i = st.movement.drafts.findIndex(x => x.id === s.id);
         if (i < 0) st.movement.drafts.push(clone(s)); else st.movement.drafts[i] = clone(s);
         return null;

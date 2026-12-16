@@ -258,32 +258,59 @@ export function mount(root, store) {
   function loginScreen(st) {
     const fm = form('login', {email: ''});
     const key = 'login';
+    const signup = !!fm.signup;
+    const toggle = () => {
+      fm.signup = !signup; fm.notice = ''; delete ui.errors[key];
+      ui.focusKey = 'heading'; render();
+    };
     const submit = async e => {
       e.preventDefault();
+      if (ctx.busy(key)) return;
+      fm.notice = '';
+      if (!e.target.reportValidity()) return;
       const pw = e.target.querySelector('input[type=password]');
       const password = pw.value; pw.value = '';
       const email = fm.email.trim();
+      if (signup) {
+        const repeat = e.target.querySelector('[name=repeat]');
+        const matches = repeat.value === password; repeat.value = '';
+        if (!matches) { ui.errors[key] = 'Die Passwörter stimmen nicht überein.'; render(); return; }
+      }
       delete ui.errors[key];
       if (!email || !password) { ui.errors[key] = 'Bitte E-Mail und Passwort eingeben.'; render(); return; }
       ui.pending[key] = {busy: true}; render();
       let res;
-      try { res = await store.signIn(email, password); } catch (err) { res = {ok: false, code: err?.code ?? 'NETWORK'}; }
+      try { res = signup ? await store.signUp(email, password) : await store.signIn(email, password); } catch (err) { res = {ok: false, code: err?.code ?? 'NETWORK'}; }
       delete ui.pending[key];
-      if (!res?.ok) ui.errors[key] = f.errorText(res?.code ?? 'AUTH');
+      if (!res?.ok) ui.errors[key] = ({
+        RATE_LIMIT:'Bitte warte einen Moment und versuche es erneut.',
+        SIGNUP_DISABLED:'Die Registrierung ist derzeit deaktiviert.',
+        WEAK_PASSWORD:'Wähle ein stärkeres Passwort.',
+        INVALID_EMAIL:'Prüfe deine E-Mail-Adresse.',
+        MAIL_RESTRICTED:'Der Mailversand ist für diese Adresse noch nicht freigeschaltet.',
+        SIGNUP_FAILED:'Registrierung nicht abgeschlossen. Versuche die Anmeldung oder probiere es später erneut.'
+      })[res?.code] ?? f.errorText(res?.code ?? 'AUTH');
+      else if (signup && res.confirmationRequired) {
+        fm.signup = false;
+        fm.notice = 'Prüfe dein Postfach und den Spamordner. Wenn du eine Bestätigungsmail erhältst, öffne den Link und melde dich danach hier an.';
+        ui.focusKey = 'heading';
+      }
       else { dropForm('login'); ui.focusKey = 'heading'; }
       render();
     };
     const busy = ctx.busy(key);
     return h('main', {class: 'stack'},
       h('div', {class: 'top'}, h('span', {class: 'brand'}, 'pulse.'), statusPill(st)),
-      h('div', {class: 'row'}, pip({size: 72}), h('h1', {tabindex: '-1', 'data-key': 'heading', class: 'grow'}, 'Anmelden')),
-      h('p', {class: 'muted'}, 'Privater Testzugang. Eine öffentliche Registrierung gibt es nicht.'),
+      h('div', {class: 'row'}, pip({size: 72}), h('h1', {tabindex: '-1', 'data-key': 'heading', class: 'grow'}, signup ? 'Konto erstellen' : 'Anmelden')),
+      h('p', {class: 'muted', role: 'status'}, fm.notice || (signup ? 'Dein persönliches Pulse-Konto mit E-Mail und Passwort.' : 'Melde dich mit deinem Pulse-Konto an.')),
       h('form', {class: 'stack', onSubmit: submit, novalidate: true},
         labeled('E-Mail', input('login', 'email', {type: 'email', autocomplete: 'username', inputmode: 'email', required: true})),
-        labeled('Passwort', h('input', {type: 'password', autocomplete: 'current-password', required: true, 'data-key': 'login.password'}),
-          'Wird nicht gespeichert.'),
+        labeled('Passwort', h('input', {type: 'password', autocomplete: signup ? 'new-password' : 'current-password', minlength: signup ? 8 : null, required: true, 'data-key': 'login.password'}),
+          signup ? 'Mindestens 8 Zeichen.' : 'Wird nicht gespeichert.'),
+        signup ? labeled('Passwort wiederholen', h('input', {type:'password', name:'repeat', autocomplete:'new-password', required:true, 'data-key':'login.repeat'})) : null,
         ctx.errorFor(key),
-        h('button', {type: 'submit', class: 'primary full', disabled: busy, 'data-key': 'login-submit'}, busy ? 'Melde an …' : 'Anmelden')));
+        h('button', {type: 'submit', class: 'primary full', disabled: busy, 'data-key': 'login-submit'}, busy ? 'Bitte warten …' : signup ? 'Konto erstellen' : 'Anmelden')),
+      typeof store.signUp === 'function' ? h('button', {type:'button', class:'full', disabled:busy, onClick:toggle}, signup ? 'Zurück zur Anmeldung' : 'Konto erstellen') : null);
   }
 
   function recoveryScreen(s) {

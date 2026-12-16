@@ -32,3 +32,7 @@ test('legacy supplement without quantity can be skipped without invented stock c
  const {s,send}=await setup();const edit=s.editablePlan();edit.plan.active.push('supplement');edit.plan.slots=[{id:'old',area:'supplement',label:'Alter Termin',time:null,weekdays:[1,2,3,4,5,6,7],legacy:true}];await send('PLAN',edit);
  await send('INTAKE',{slotId:'old',status:'skipped',amount:null,time:null});assert.equal(s.read().quests.supplement,true);assert.equal(s.read().products.length,0);
 });
+test('paused list areas are excluded from weekly planned/completed counts',async()=>{
+ const {s,send}=await setup();const edit=s.editablePlan();edit.plan.active.push('evening');edit.plan.slots=[{id:'step',area:'evening',label:'Meine Routine',time:null,weekdays:[1,2,3,4,5,6,7]}];await send('PLAN',edit);
+ const paused=s.editablePlan();paused.plan.active=['water'];await send('PLAN',paused);const summary=s.weekSummary();assert.equal(summary.listPlanned,0);assert.equal(summary.listCompleted,0);
+});

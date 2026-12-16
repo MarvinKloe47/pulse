@@ -134,7 +134,14 @@ export async function createStore({mode,config,storage,client,clock=()=>new Date
     weekSummary(date=today()) {
       assert(row,'AUTH');
       const days=api.week(date).filter(s=>!s.plannedOnly);
-      return {days:days.map(s=>({date:s.date,waterMl:s.day.entries.some(e=>e.kind==='water')?s.day.waterMl:null,proteinG:s.day.entries.some(e=>e.kind==='protein')?s.day.proteinG:null,completed:Object.values(s.quests).filter(Boolean).length,planned:Object.keys(s.quests).length})),minutes:Object.fromEntries(['training','sport','physio'].map(kind=>[kind,days.reduce((sum,s)=>sum+s.day.entries.filter(e=>e.kind===kind).reduce((n,e)=>n+e.amount,0),0)])),restDays:days.filter(s=>s.day.rest).length,physioDays:days.filter(s=>s.day.entries.some(e=>e.kind==='physio')).length,listCompleted:days.reduce((n,s)=>n+s.day.plan.slots.filter(slot=>s.day.checked.includes(slot.id)||s.day.intakes.some(i=>i.slotId===slot.id&&i.status==='skipped')).length,0),listPlanned:days.reduce((n,s)=>n+s.day.plan.slots.length,0)};
+      const plannedSlots=s=>s.day.plan.slots.filter(slot=>s.plan.active.includes(slot.area));
+      return {
+        days:days.map(s=>({date:s.date,waterMl:s.day.entries.some(e=>e.kind==='water')?s.day.waterMl:null,proteinG:s.day.entries.some(e=>e.kind==='protein')?s.day.proteinG:null,completed:Object.values(s.quests).filter(Boolean).length,planned:Object.keys(s.quests).length})),
+        minutes:Object.fromEntries(['training','sport','physio'].map(kind=>[kind,days.reduce((sum,s)=>sum+s.day.entries.filter(e=>e.kind===kind).reduce((n,e)=>n+e.amount,0),0)])),
+        restDays:days.filter(s=>s.day.rest).length,physioDays:days.filter(s=>s.day.entries.some(e=>e.kind==='physio')).length,
+        listCompleted:days.reduce((n,s)=>n+plannedSlots(s).filter(slot=>s.day.checked.includes(slot.id)||s.day.intakes.some(i=>i.slotId===slot.id&&i.status==='skipped')).length,0),
+        listPlanned:days.reduce((n,s)=>n+plannedSlots(s).length,0)
+      };
     },
     exportBackup(){assert(backup,'INVALID');return JSON.stringify({format:'pulse',schemaVersion:1,payload:backup},null,2);},
     sessionFromTemplate(templateRef,options){assert(row,'AUTH');const t=row.payload.movement.templates.find(t=>t.id===templateRef.id&&t.version===templateRef.version);assert(t);return sessionFromTemplate(t,options);},

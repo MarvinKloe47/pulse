@@ -27,8 +27,8 @@ function weekView(ctx, s) {
   let checked = 0, planned = 0;
   for (const {iso, snap} of known) {
     const wd = f.isoWeekday(iso);
-    const items = [...new Set([...(snap.plan?.slots ?? []).filter(x => !x.weekdays || x.weekdays.includes(wd)).map(x => x.id),
-      ...(snap.plan?.routines ?? []).filter(r => r.weekdays.includes(wd)).flatMap(r => r.steps.map(x => x.id))])];
+    const items = [...new Set([...(snap.plan?.slots ?? []).filter(x => snap.plan.active.includes(x.area) && (!x.weekdays || x.weekdays.includes(wd))).map(x => x.id),
+      ...(snap.plan?.routines ?? []).filter(r => snap.plan.active.includes('evening') && r.weekdays.includes(wd)).flatMap(r => r.steps.map(x => x.id))])];
     planned += items.length;
     checked += items.filter(id => snap.day.checked.includes(id) || snap.day.intakes?.some(i=>i.slotId===id && i.status==='skipped')).length;
   }

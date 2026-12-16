@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17171D">
+<title>Pulse UI · Entwicklung mit Mock</title>
+<style>
+  html, body { margin: 0; background: #17171D; }
+  #devbar { font: 13px system-ui; color: #B4B4C2; background: #0e0e12; border-bottom: 1px solid #333; }
+  #devbar summary { padding: 6px 10px; cursor: pointer; min-height: 32px; }
+  #devbar .tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 10px 10px; }
+  #devbar button, #devbar select { font: inherit; background: #2A2A33; color: #FAFAF6; border: 0; border-radius: 8px; padding: 8px 10px; }
+</style>
+</head>
+<body>
+<details id="devbar"><summary>Testmodus (Mock, keine echten Daten)</summary><div class="tools">
+  <select id="scenario" aria-label="Szenario"><option value="empty">Leeres Profil</option><option value="figma">Beispieltag (fiktiv)</option></select>
+  <select id="mode" aria-label="Modus"><option value="local">Lokal</option><option value="supabase">Cloud (Mock-Login)</option></select>
+  <button id="apply">Neu starten</button>
+  <button data-fail="STORAGE">Nächstes Speichern: Fehler</button>
+  <button data-fail="CONFLICT">Nächstes Speichern: Konflikt</button>
+  <button id="external">Änderung in anderem Tab</button>
+  <button id="offline">Offline umschalten</button>
+  <button id="nextday">Nächster Tag</button>
+</div></details>
+<div id="app"></div>
+<script type="module">
+  import {mount} from '../../dist/ui/app.js';
+  import {createMockStore} from './mock-store.js';
+  const q = new URLSearchParams(location.search);
+  const scenario = q.get('scenario') ?? 'empty', mode = q.get('mode') ?? 'local';
+  document.querySelector('#scenario').value = scenario;
+  document.querySelector('#mode').value = mode;
+  const store = createMockStore({mode, scenario, latency: Number(q.get('latency') ?? 150), today: q.get('today') ?? undefined});
+  const unmount = mount(document.querySelector('#app'), store);
+  window.__pulse = {store, unmount};
+  document.querySelector('#apply').onclick = () => {
+    q.set('scenario', document.querySelector('#scenario').value); q.set('mode', document.querySelector('#mode').value);
+    location.search = q.toString();
+  };
+  document.querySelectorAll('[data-fail]').forEach(b => b.onclick = () => store._control.failNext(b.dataset.fail));
+  let off = false;
+  document.querySelector('#offline').onclick = () => store._control.setOffline(off = !off);
+  document.querySelector('#external').onclick = () => store._control.externalChange();
+  document.querySelector('#nextday').onclick = () => {
+    const [y, m, d] = store._control.today.split('-').map(Number);
+    const n = new Date(y, m - 1, d + 1, 12);
+    store._control.setToday(`${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`);
+  };
+</script>
+</body>
+</html>

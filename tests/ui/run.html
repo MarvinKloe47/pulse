@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulse UI · Tests</title>
+<style>
+  body { font: 14px system-ui; background: #111; color: #eee; margin: 0; }
+  #report { padding: 10px 14px; position: relative; z-index: 100; background: #111; }
+  #summary.pass { color: #9f9; } #summary.fail, li.fail { color: #f88; } li.pass { color: #9f9; }
+  ul { margin: 6px 0; padding-left: 18px; }
+  #host { position: relative; }
+</style>
+</head>
+<body>
+<div id="report"><strong id="summary">läuft …</strong><ul id="out"></ul></div>
+<div id="host"></div>
+<script type="module">
+  import {runAll} from './harness.js';
+  import './ui.test.js';
+  const filter = new URLSearchParams(location.search).get('only');
+  runAll(filter);
+</script>
+</body>
+</html>

@@ -1,0 +1,440 @@
+// Pulse 1.0 mobile UI. Contract: contract/README.md (Releasevertrag 1.0, Vertrag v1, Ergänzungen 1.1/1.2).
+// mount(root, store) renders, subscribes and returns an unmount function.
+// The UI never talks to Supabase, never computes XP/levels/quests and never writes demo data.
+
+import {h, pip, icon} from './dom.js';
+import * as f from './format.js';
+
+import {VIEWS, SHEETS} from './registry.js';
+// Feature modules register their views and sheets on import.
+import './views-core.js';
+
+let cssLoaded = false;
+function ensureCss() {
+  if (cssLoaded || typeof document === 'undefined') return;
+  cssLoaded = true;
+  if (document.querySelector('link[data-pulse-ui]')) return;
+  document.head.appendChild(h('link', {rel: 'stylesheet', href: new URL('./app.css', import.meta.url).href, 'data-pulse-ui': ''}));
+}
+
+const NAV = [
+  {view: 'today', label: 'Heute'},
+  {view: 'week', label: 'Woche'},
+  {view: 'shelf', label: 'Regal'},
+  {view: 'profile', label: 'Profil'}
+];
+
+export function mount(root, store) {
+  ensureCss();
+  const ui = freshUi();
+  const timers = new Set();
+  const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); return t; };
+  const live = h('div', {class: 'sr', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true'});
+  const view = h('div');
+  root.classList.add('pulse');
+  root.replaceChildren(view, live);
+  const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+  function freshUi() {
+    return {view: 'today', params: {}, history: [], date: null, sheet: null, toast: null, celebrate: null, forms: {},
+      pending: {}, errors: {}, pipAnim: null, skipSetup: false, account: undefined, lastToday: null, focusKey: null};
+  }
+
+  // ---- state access ----
+  function status() { return store.status(); }
+  function snap() {
+    const s = status();
+    if (s.auth === 'signedOut') return null;
+    try { return store.read(ui.date ?? undefined); } catch { return null; }
+  }
+  function today() { return snap()?.today; }
+  /** Today's snapshot: profile and plan edits always start from the plan valid today. */
+  function todaySnap() { try { return status().auth === 'signedOut' ? null : store.read(); } catch { return null; } }
+  function selectedDate() { return ui.date ?? today(); }
+  function reduced() { return !!(snap()?.profile?.reduceMotion || motionQuery?.matches); }
+
+  // ---- forms: values live in memory so re-renders keep them; passwords are never kept ----
+  function form(id, init) {
+    if (!ui.forms[id]) ui.forms[id] = typeof init === 'function' ? init() : {...(init ?? {})};
+    return ui.forms[id];
+  }
+  function dropForm(id) { delete ui.forms[id]; delete ui.errors[id]; delete ui.pending[id]; }
+
+  function input(formId, name, attrs = {}) {
+    const fm = form(formId);
+    return h('input', {type: 'text', ...attrs, value: fm[name] ?? '', 'data-key': `${formId}.${name}`,
+      'aria-invalid': ui.errors[`${formId}.${name}`] ? 'true' : null,
+      onInput: e => { fm[name] = e.target.value; fm._dirty = true; }});
+  }
+  function textarea(formId, name, attrs = {}) {
+    const fm = form(formId);
+    const t = h('textarea', {...attrs, 'data-key': `${formId}.${name}`, maxlength: attrs.maxlength ?? 500,
+      onInput: e => { fm[name] = e.target.value; fm._dirty = true; }});
+    t.value = fm[name] ?? '';
+    return t;
+  }
+  function labeled(label, control, hint, errKey) {
+    const id = 'f-' + (control.dataset.key ?? Math.random().toString(36).slice(2)).replace(/[^\w-]/g, '-');
+    control.id = id;
+    const errId = id + '-err', hintId = id + '-hint';
+    const err = errKey && ui.errors[errKey];
+    if (hint || err) control.setAttribute('aria-describedby', [hint && hintId, err && errId].filter(Boolean).join(' '));
+    return h('label', {class: 'field', for: id}, label, control,
+      hint && h('span', {class: 'hint', id: hintId}, hint),
+      err && h('span', {class: 'err', id: errId}, err));
+  }
+  function fieldError(key, msg) { ui.errors[key] = msg; }
+
+  // ---- navigation ----
+  function go(name, params = {}, {replace = false} = {}) {
+    if (!replace && ui.view !== name) ui.history.push({view: ui.view, params: ui.params});
+    ui.view = name; ui.params = params; ui.focusKey = 'heading';
+    render();
+    if (typeof scrollTo === 'function') try { scrollTo(0, 0); } catch {}
+  }
+  function back() {
+    const prev = ui.history.pop() ?? {view: 'today', params: {}};
+    ui.view = prev.view; ui.params = prev.params; ui.focusKey = ui.returnKey ?? 'heading'; ui.returnKey = null;
+    render();
+  }
+  function openSheet(name, params = {}, trigger) {
+    ui.sheet = {name, params, formDate: selectedDate(), followToday: ui.date == null, trigger: trigger ?? document.activeElement?.dataset?.key};
+    ui.focusKey = 'sheet';
+    render();
+  }
+  function closeSheet() {
+    const t = ui.sheet?.trigger;
+    if (ui.sheet?.formId) dropForm(ui.sheet.formId);
+    ui.sheet = null; ui.focusKey = t ?? null;
+    render();
+  }
+  function setDate(iso) {
+    ui.date = iso && iso !== today() ? iso : null;
+    render();
+  }
+
+  // ---- feedback ----
+  function announce(msg) { live.textContent = ''; later(() => { live.textContent = msg; }, 40); }
+  function feedback(res, label) {
+    const xp = res.xpDelta ?? 0;
+    const msg = xp > 0 ? `${label}. +${xp} XP` : xp < 0 ? `${label}. ${xp} XP` : `${label}.`;
+    const celebrate = xp > 0 && !reduced() && !ui.lastWasPast;
+    ui.pipAnim = reduced() ? null : (xp > 0 ? 'jump' : 'nudge');
+    later(() => { ui.pipAnim = null; }, 600);
+    const startUndo = celebrate ? 1600 : 0;
+    ui.celebrate = celebrate ? {msg: `+${xp} XP`, label} : null;
+    if (celebrate) later(() => { ui.celebrate = null; render(); }, 1600);
+    const id = Symbol('toast');
+    ui.toast = {id, msg, token: res.undoToken ?? null, until: Date.now() + startUndo + 8000, kind: 'ok'};
+    later(() => { if (ui.toast?.id === id) { ui.toast = null; render(); } }, startUndo + 8000);
+    announce(msg);
+  }
+  function errorToast(code, retry) {
+    const id = Symbol('toast');
+    ui.toast = {id, msg: f.errorText(code), kind: 'err', retry};
+    later(() => { if (ui.toast?.id === id) { ui.toast = null; render(); } }, 12000);
+    announce(f.errorText(code));
+  }
+
+  /**
+   * Dispatch one user action. The command id stays the same while the same payload is retried
+   * (idempotent after timeouts); a changed payload gets a new id. Success is shown only after
+   * the store confirms; on failure the form stays filled and no XP is shown.
+   */
+  async function run(key, type, payload, {date, label = 'Gespeichert', onOk, toastOnError = false, quiet = false} = {}) {
+    const p = ui.pending[key];
+    if (p?.busy) return {ok: false, code: 'BUSY'};
+    const json = JSON.stringify([type, payload, date ?? null]);
+    const entry = p && p.json === json ? p : {id: f.uuid(), json};
+    ui.pending[key] = entry; entry.busy = true;
+    delete ui.errors[key];
+    render();
+    const s = snap();
+    const target = date ?? selectedDate();
+    let res;
+    try {
+      res = await store.dispatch({id: entry.id, revision: s?.revision ?? 0, date: target, type, payload});
+    } catch (e) {
+      res = {ok: false, code: e?.code ?? 'NETWORK'};
+    }
+    entry.busy = false;
+    if (!res || !res.ok) {
+      const code = res?.code ?? 'STORAGE';
+      ui.errors[key] = f.errorText(code);
+      ui.errorCodes = {...(ui.errorCodes ?? {}), [key]: code};
+      if (code === 'CONFLICT') ui.conflict = true;
+      if (toastOnError) errorToast(code, () => run(key, type, payload, {date, label, onOk, toastOnError, quiet}));
+      else announce(f.errorText(code));
+      render();
+      return res ?? {ok: false, code};
+    }
+    delete ui.pending[key];
+    if (ui.errorCodes) delete ui.errorCodes[key];
+    ui.lastWasPast = target !== today();
+    if (!quiet) feedback(res, label);
+    onOk?.(res);
+    render();
+    return res;
+  }
+
+  async function undo() {
+    const t = ui.toast;
+    if (!t?.token) return;
+    ui.toast = null;
+    const res = await run('undo', 'UNDO', {token: t.token}, {label: 'Rückgängig gemacht', toastOnError: true});
+    if (res.ok) { ui.toast = {...ui.toast, token: null}; ui.focusKey = 'heading'; render(); }
+  }
+
+  async function refreshAfterConflict() {
+    const r = await store.refresh?.();
+    if (!r || r.ok) ui.conflict = false;
+    render();
+  }
+
+  // ---- shared building blocks for views ----
+  const ctx = {
+    store, ui, h, f, pip, icon, snap, todaySnap, status, today, selectedDate, reduced,
+    form, dropForm, input, textarea, labeled, fieldError, go, back, openSheet, closeSheet, setDate, run, render: () => render(),
+    announce, errorToast,
+    btn(label, onClick, attrs = {}) { return h('button', {type: 'button', ...attrs, onClick}, label); },
+    errorFor(key) { const e = ui.errors[key]; return e ? h('p', {class: 'err', role: 'alert'}, e) : null; },
+    busy(key) { return !!ui.pending[key]?.busy; },
+    header(title, {backTo = true, sub} = {}) {
+      return h('div', {}, h('div', {class: 'row'},
+        backTo && h('button', {type: 'button', class: 'ghost', 'aria-label': 'Zurück', 'data-key': 'back', onClick: back}, icon.back()),
+        h('h1', {tabindex: '-1', 'data-key': 'heading', class: 'grow'}, title)),
+        sub && h('p', {class: 'muted'}, sub));
+    },
+    dateBanner,
+    sheetForm(formId) { if (ui.sheet) ui.sheet.formId = formId; },
+    /** Ask for confirmation if the day changed while a form was open (A10). Returns target date or null if waiting. */
+    confirmDate(formId) {
+      const sh = ui.sheet;
+      if (!sh || !sh.followToday) return sh?.formDate ?? selectedDate();
+      if (sh.formDate === today()) return sh.formDate;
+      const fm = form(formId);
+      if (fm._dateChoice) return fm._dateChoice;
+      fm._askDate = true; render();
+      return null;
+    },
+    dateChoice(formId) {
+      const sh = ui.sheet, fm = form(formId);
+      if (!fm._askDate || fm._dateChoice) return null;
+      return h('div', {class: 'banner past', role: 'alert'},
+        h('span', {}, `Inzwischen ist ein neuer Tag. Für welchen Tag speichern?`),
+        h('div', {class: 'row'},
+          ctx.btn(f.formatDay(sh.formDate), () => { fm._dateChoice = sh.formDate; fm._askDate = false; render(); }, {'data-key': 'date-old'}),
+          ctx.btn('Heute', () => { fm._dateChoice = today(); fm._askDate = false; render(); }, {'data-key': 'date-new'})));
+    }
+  };
+
+  function dateBanner(s) {
+    if (!s || s.date === s.today) return null;
+    return h('div', {class: 'banner past', role: 'note'},
+      h('span', {}, `Nachtrag für ${f.formatDay(s.date)}`),
+      h('button', {type: 'button', 'data-key': 'back-today', onClick: () => setDate(null)}, 'Zurück zu heute'));
+  }
+
+  // ---- screens that are always present ----
+  function loadingScreen() {
+    return h('main', {class: 'stack', 'aria-busy': 'true'},
+      h('div', {class: 'top'}, h('span', {class: 'brand'}, 'pulse.')),
+      h('p', {class: 'muted'}, 'Lädt …'));
+  }
+
+  function loginScreen(st) {
+    const fm = form('login', {email: ''});
+    const key = 'login';
+    const submit = async e => {
+      e.preventDefault();
+      const pw = e.target.querySelector('input[type=password]');
+      const password = pw.value; pw.value = '';
+      const email = fm.email.trim();
+      delete ui.errors[key];
+      if (!email || !password) { ui.errors[key] = 'Bitte E-Mail und Passwort eingeben.'; render(); return; }
+      ui.pending[key] = {busy: true}; render();
+      let res;
+      try { res = await store.signIn(email, password); } catch (err) { res = {ok: false, code: err?.code ?? 'NETWORK'}; }
+      delete ui.pending[key];
+      if (!res?.ok) ui.errors[key] = f.errorText(res?.code ?? 'AUTH');
+      else { dropForm('login'); ui.focusKey = 'heading'; }
+      render();
+    };
+    const busy = ctx.busy(key);
+    return h('main', {class: 'stack'},
+      h('div', {class: 'top'}, h('span', {class: 'brand'}, 'pulse.'), statusPill(st)),
+      h('div', {class: 'row'}, pip({size: 72}), h('h1', {tabindex: '-1', 'data-key': 'heading', class: 'grow'}, 'Anmelden')),
+      h('p', {class: 'muted'}, 'Privater Testzugang. Eine öffentliche Registrierung gibt es nicht.'),
+      h('form', {class: 'stack', onSubmit: submit, novalidate: true},
+        labeled('E-Mail', input('login', 'email', {type: 'email', autocomplete: 'username', inputmode: 'email', required: true})),
+        labeled('Passwort', h('input', {type: 'password', autocomplete: 'current-password', required: true, 'data-key': 'login.password'}),
+          'Wird nicht gespeichert.'),
+        ctx.errorFor(key),
+        h('button', {type: 'submit', class: 'primary full', disabled: busy, 'data-key': 'login-submit'}, busy ? 'Melde an …' : 'Anmelden')));
+  }
+
+  function recoveryScreen(s) {
+    return h('main', {class: 'stack'},
+      h('div', {class: 'top'}, h('span', {class: 'brand'}, 'pulse.'), statusPill(status())),
+      h('h1', {tabindex: '-1', 'data-key': 'heading'}, 'Daten prüfen'),
+      h('div', {class: 'banner error', role: 'alert'}, f.errorText(s.error)),
+      h('p', {}, 'Es wurde nichts überschrieben. Sichere zuerst die Rohdaten. Danach kannst du eine geprüfte Sicherung einlesen oder bewusst neu beginnen.'),
+      VIEWS.dataTools ? VIEWS.dataTools(ctx, {recovery: true}) :
+        ctx.btn('Rohdaten exportieren', () => downloadExport(), {class: 'primary full', 'data-key': 'export'}));
+  }
+
+  function downloadExport() {
+    const json = store.exportJSON();
+    const blob = new Blob([json], {type: 'application/json'});
+    const a = h('a', {href: URL.createObjectURL(blob), download: `pulse-sicherung-${today() ?? 'export'}.json`});
+    document.body.appendChild(a); a.click(); a.remove();
+    later(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  ctx.downloadExport = downloadExport;
+
+  function statusPill(st) {
+    const conflict = ui.conflict || st.phase === 'conflict';
+    const phase = conflict ? 'conflict' : st.phase;
+    if (st.auth === 'signedOut' && phase === 'ready') return h('span', {class: 'status', 'data-phase': 'loading', 'data-key': 'status'}, 'Nicht angemeldet');
+    return h('span', {class: 'row', style: {gap: '6px'}},
+      st.mode === 'local' && h('span', {class: 'local-badge'}, 'Nur auf diesem Gerät'),
+      h('span', {class: 'status', 'data-phase': phase, 'data-key': 'status'}, f.PHASE_TEXT[phase] ?? phase));
+  }
+  ctx.statusPill = statusPill;
+
+  function conflictBanner() {
+    if (!ui.conflict && status().phase !== 'conflict') return null;
+    return h('div', {class: 'banner error', role: 'alert'},
+      h('span', {}, 'Konflikt: Die Daten wurden an anderer Stelle geändert. Nichts wurde überschrieben.'),
+      ctx.btn('Neu laden', refreshAfterConflict, {'data-key': 'conflict-reload'}));
+  }
+
+  function nav() {
+    return h('nav', {class: 'pulse-nav', 'aria-label': 'Hauptnavigation'}, h('div', {},
+      NAV.filter(n => VIEWS[n.view]).map(n => h('button', {type: 'button', 'data-key': 'nav-' + n.view,
+        'aria-current': (ui.view === n.view || (n.view === 'today' && !NAV.some(x => x.view === ui.view))) ? 'page' : null,
+        onClick: () => { ui.history = []; go(n.view, {}, {replace: true}); }}, n.label))));
+  }
+
+  function toast() {
+    const t = ui.toast;
+    if (!t) return null;
+    if (t.kind === 'err') return h('div', {class: 'pulse-toast err', role: 'alert'}, h('span', {}, t.msg),
+      h('div', {class: 'row'},
+        t.retry && ctx.btn('Erneut versuchen', () => { ui.toast = null; t.retry(); }, {'data-key': 'toast-retry'}),
+        ctx.btn('Schließen', () => { ui.toast = null; render(); }, {'data-key': 'toast-close', class: 'ghost'})));
+    return h('div', {class: 'pulse-toast'}, h('span', {}, t.msg),
+      t.token && Date.now() < t.until && h('button', {type: 'button', 'data-key': 'undo', onClick: undo}, 'Rückgängig'));
+  }
+
+  function celebration() {
+    const c = ui.celebrate;
+    if (!c) return null;
+    return h('button', {type: 'button', class: 'pulse-celebrate', 'aria-label': 'Feier schließen', 'data-key': 'celebrate',
+      onClick: () => { ui.celebrate = null; render(); }},
+      h('span', {class: 'inner'}, h('span', {class: 'pip jump'}, pip({size: 96})), h('span', {class: 'xp'}, c.msg), h('span', {}, c.label)));
+  }
+
+  function sheet() {
+    const sh = ui.sheet;
+    if (!sh || !SHEETS[sh.name]) return null;
+    const content = SHEETS[sh.name](ctx, sh.params);
+    const back = h('div', {class: 'pulse-sheet-back', onClick: e => { if (e.target === back) closeSheet(); }},
+      h('div', {class: 'pulse-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sheet-title', 'data-key': 'sheet', tabindex: '-1',
+        onKeydown: e => {
+          if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
+          if (e.key === 'Tab') trapFocus(e);
+        }}, content));
+    return back;
+  }
+  function trapFocus(e) {
+    const panel = e.currentTarget;
+    const items = [...panel.querySelectorAll('button:not(:disabled),input:not(:disabled),select,textarea,[tabindex="0"]')];
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+
+  // ---- render loop ----
+  let scheduled = false;
+  function schedule() {
+    if (scheduled) return;
+    scheduled = true;
+    queueMicrotask(() => { scheduled = false; render(); });
+  }
+
+  function render() {
+    const st = status();
+    const accountKey = st.auth === 'signedOut' ? null : `${st.mode}:${st.email ?? 'local'}`;
+    if (accountKey !== ui.account) {
+      // user switch or sign-out: drop everything that belonged to the old session
+      const keepFocus = ui.focusKey;
+      Object.assign(ui, freshUi(), {account: accountKey, focusKey: keepFocus});
+    }
+    const active = document.activeElement;
+    const restoreKey = ui.focusKey ?? (root.contains(active) ? active?.dataset?.key : null);
+    const sel = root.contains(active) && typeof active?.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
+    ui.focusKey = null;
+
+    let content, s = null, showNav = false;
+    if (st.auth === 'signedOut') content = loginScreen(st);
+    else {
+      s = snap();
+      if (!s || (st.phase === 'loading' && !ui.loaded)) content = loadingScreen();
+      else {
+        ui.loaded = true;
+        if (ui.lastToday && s.today !== ui.lastToday && ui.date == null) announce('Neuer Tag. Die Tageslisten sind wieder frei.');
+        ui.lastToday = s.today;
+        if (s.error) content = recoveryScreen(s);
+        else if (needsSetup(s) && VIEWS.setup) content = VIEWS.setup(ctx, s, {initial: true});
+        else {
+          const fn = VIEWS[ui.view] ?? VIEWS.today;
+          content = h('main', {class: 'stack'}, conflictBanner(), fn(ctx, s, ui.params));
+          showNav = true;
+        }
+      }
+    }
+    const pulseClass = reduced() ? 'pulse rm' : 'pulse';
+    root.className = [...root.classList].filter(c => c !== 'pulse' && c !== 'rm').concat(pulseClass.split(' ')).join(' ');
+    view.replaceChildren(...[content, showNav && nav(), showNav && sheet(), toast(), showNav && celebration()].filter(Boolean));
+
+    // focus restore
+    const target = restoreKey && (restoreKey === 'sheet'
+      ? view.querySelector('.pulse-sheet [data-autofocus]') ?? view.querySelector('.pulse-sheet')
+      : view.querySelector(`[data-key="${cssEscape(restoreKey)}"]`));
+    if (target && document.activeElement !== target) {
+      target.focus({preventScroll: restoreKey !== 'heading'});
+      if (sel && typeof target.setSelectionRange === 'function' && target.type !== 'email') try { target.setSelectionRange(sel[0], sel[1]); } catch {}
+    }
+  }
+  function cssEscape(s) { return globalThis.CSS?.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'); }
+  function needsSetup(s) {
+    if (ui.skipSetup) return false;
+    return !s.movement || s.movement.settings == null;
+  }
+  ctx.skipSetup = () => { ui.skipSetup = true; ui.view = 'today'; render(); };
+
+  // ---- lifecycle ----
+  const unsub = store.subscribe(schedule);
+  const onVisible = () => { if (document.visibilityState === 'visible' && status().auth !== 'signedOut') store.refresh?.(); };
+  const onBeforeUnload = e => {
+    const dirty = Object.values(ui.forms).some(x => x?._dirty) || Object.values(ui.pending).some(p => p?.busy);
+    if (dirty) { e.preventDefault(); e.returnValue = ''; }
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  addEventListener('beforeunload', onBeforeUnload);
+  const onMotion = () => render();
+  motionQuery?.addEventListener?.('change', onMotion);
+  render();
+
+  return function unmount() {
+    unsub();
+    for (const t of timers) clearTimeout(t);
+    document.removeEventListener('visibilitychange', onVisible);
+    removeEventListener('beforeunload', onBeforeUnload);
+    motionQuery?.removeEventListener?.('change', onMotion);
+    root.replaceChildren();
+    root.classList.remove('pulse', 'rm');
+  };
+}

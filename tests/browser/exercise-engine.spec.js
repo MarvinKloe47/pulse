@@ -31,3 +31,24 @@ test('real exercise engine persists draft and timer, serves licensed images and 
  const offline=await page.evaluate(async()=>({refresh:await exerciseEngine.refreshCatalog(),count:exerciseEngine.search({query:'bench press'}).total}));
  expect(offline.refresh.ok).toBe(false);expect(offline.count).toBeGreaterThan(0);expect(external).toEqual([]);
 });
+
+test('two real tabs retain autosave input after refresh and reject concurrent overwrite',async({page,context})=>{
+ await page.goto('/?mode=local');
+ const sessionId=await page.evaluate(async()=>{
+  const {createStore}=await import('/dist/core/store.js'),{createExerciseEngine}=await import('/dist/core/exercise-engine.js');
+  window.exerciseStore=await createStore({mode:'local'});window.exerciseEngine=await createExerciseEngine({store:exerciseStore});
+  const settings=await exerciseStore.dispatch({id:crypto.randomUUID(),revision:exerciseStore.read().revision,date:exerciseStore.read().today,type:'MOVEMENT_SETTINGS',payload:{sports:[{id:'gym',name:'Gym',kind:'gym'}],physioEnabled:false,mode:'diary'}});if(!settings.ok)throw Error(settings.code);
+  const created=await exerciseEngine.startSession({sportId:'gym',title:'Parallel'});if(!created.ok)throw Error(created.code);
+  return created.sessionId;
+ });
+ const other=await context.newPage();await other.goto('/?mode=local');
+ await page.evaluate(()=>{window.savedDraftPromise=exerciseEngine.scheduleDraft({...exerciseEngine.drafts()[0],note:'FIRST_TAB_INPUT'},{delayMs:2000});});
+ const written=await other.evaluate(async()=>{
+  const {createStore}=await import('/dist/core/store.js');const s=await createStore({mode:'local'}),d=s.read().movement.drafts[0];d.note='SECOND_TAB_COMMIT';
+  const r=await s.dispatch({id:crypto.randomUUID(),revision:s.read().revision,date:d.date,type:'SESSION_SAVE',payload:{session:d}});s.dispose();return r;
+ });expect(written.ok).toBe(true);
+ const conflict=await page.evaluate(async id=>{
+  await exerciseStore.refresh();const result=await exerciseEngine.flushDraft(id);return {result,promise:await savedDraftPromise,pending:exerciseEngine.pendingDraft(id)?.note,persisted:exerciseEngine.drafts()[0].note};
+ },sessionId);
+ expect(conflict.result.code).toBe('CONFLICT');expect(conflict.promise.code).toBe('CONFLICT');expect(conflict.pending).toBe('FIRST_TAB_INPUT');expect(conflict.persisted).toBe('SECOND_TAB_COMMIT');
+});

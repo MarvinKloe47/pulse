@@ -71,8 +71,18 @@ test('offline refresh and broken/quota cache preserve usable bundled catalog; se
 test('queued draft conflict does not silently rebase or retry and manual resolution is explicit',async()=>{
  const s=await setup(),session=await ok(s.engine.startSession({sportId:'gym',title:'Entwurf'})),other=await createStore({mode:'local',storage:s.storage,clock:s.clock});
  const pending=s.engine.scheduleDraft({...s.engine.drafts()[0],note:'mine'},{delayMs:1000});const theirs=other.read().movement.drafts[0];theirs.note='other';await ok(other.dispatch({id:randomUUID(),revision:other.read().revision,date:other.read().date,type:'SESSION_SAVE',payload:{session:theirs}}));
+ await ok(s.store.refresh()); // A background reload must not rebase the queued edit.
  assert.equal((await s.engine.flushDraft(session.sessionId)).code,'CONFLICT');assert.equal((await pending).code,'CONFLICT');assert.equal(s.engine.pendingDraft(session.sessionId).note,'mine');assert.equal(s.store.read().movement.drafts[0].note,'other');
  const merged={...s.store.read().movement.drafts[0],note:'reviewed'};await ok(s.engine.saveDraft(merged,{revision:s.store.read().revision}));assert.equal(s.engine.drafts()[0].note,'reviewed');s.engine.dispose();
+});
+
+test('engine command undo, stale revisions and non-weight records retain exact semantics',async()=>{
+ const s=await setup(),id=s.engine.search({query:'Butterfly',limit:1}).items[0].id;
+ const favorite=await ok(s.engine.setFavorite(id,true));await ok(s.send('UNDO',{token:favorite.undoToken}));assert.deepEqual(s.engine.favorites(),[]);
+ const revision=s.store.read().revision;await ok(s.engine.setFavorite(id,true));assert.equal((await s.engine.setFavorite(id,false,{revision})).code,'CONFLICT');assert.deepEqual(s.engine.favorites(),[id]);
+ await ok(s.engine.saveExercise({id:'run',name:'Lauf',area:'Ausdauer',equipment:'Bahn',metric:'distanceTime',archived:false}));
+ const {sessionId}=await ok(s.engine.startSession({sportId:'gym',title:'Lauf'}));await ok(s.engine.addExercises(sessionId,['run']));const d=s.engine.drafts()[0];d.blocks[0].sets=[{id:'run-work',kind:'work',done:true,seconds:300,metres:1000},{id:'run-warm',kind:'warmup',done:true,seconds:10,metres:1000}];await ok(s.engine.saveDraft(d));await ok(s.engine.finishSession(sessionId,{minutes:10}));
+ const best=s.engine.personalBests('run');assert.equal(best.fastestPaceSecondsPerKm,300);assert.equal(best.maxSeconds,300);assert.equal(best.maxMetres,1000);assert.equal(best.maxWeightKg,null);assert.equal(s.engine.volume({sessionId}).volumeKgReps,null);assert.equal(s.engine.duration(sessionId).elapsedSeconds,600);s.engine.dispose();
 });
 test('extended state is Supabase-adapter compatible and logout cancels scheduled private draft',async()=>{
  const backend=fakeBackend(),options={mode:'supabase',config:{url:'https://test.invalid',publishableKey:'sb_publishable_fake'},client:backend.client()};

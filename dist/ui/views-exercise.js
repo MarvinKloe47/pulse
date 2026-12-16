@@ -2,7 +2,7 @@
 // instructions as plain text, my history and bests (engine: lastValues, personalBests), alternatives and source/licence.
 // Opened from the library ("Auswählen") and from a running session ("Für heute tauschen").
 import {exerciseArt, bodyFigure, groupOf, GROUP_COLOR} from './art.js';
-import {METRICS, engineOf, imageUrl, setText, alternativesOf, othersTitle} from './training-shared.js';
+import {METRICS, engineOf, imageUrl, setText, alternativesOf, othersTitle, flushOpenDrafts} from './training-shared.js';
 
 const PROVIDER = {pulse: 'Pulse-Startkatalog', wger: 'wger (Community-Datenbank)', free: 'Free Exercise DB', user: 'Eigene Übung'};
 
@@ -62,7 +62,8 @@ export function exerciseDetail(ctx, ex, opts) {
   const toggleFav = async () => {
     const key = `fav-${ex.id}`;
     ctx.ui.pending[key] = {busy: true}; ctx.render();
-    const r = await e.setFavorite(ex.id, !fav);
+    const flushed = await flushOpenDrafts(ctx);
+    const r = flushed.ok ? await e.setFavorite(ex.id, !fav) : flushed;
     delete ctx.ui.pending[key];
     if (!r.ok) ctx.ui.errors[key] = f.errorText(r.code ?? 'STORAGE'); else { delete ctx.ui.errors[key]; ctx.announce(fav ? 'Favorit entfernt' : 'Als Favorit gespeichert'); }
     ctx.ui.focusKey = 'detail-fav'; ctx.render();

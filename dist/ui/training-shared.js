@@ -168,6 +168,16 @@ export async function flushSession(ctx, ses) {
   if (f && !f.ok) { st.code = f.code; ctx.render(); return f; }
   return {ok: true};
 }
+/** Store every draft on screen before another engine command: a pending draft save carries the revision it was typed
+ *  against, so a favourite or a new exercise in between would otherwise turn it into a conflict. */
+export async function flushOpenDrafts(ctx) {
+  for (const [k, ses] of Object.entries(ctx.ui.forms)) {
+    if (!k.startsWith('session-') || !ses?.id) continue;
+    const r = await flushSession(ctx, ses);
+    if (!r.ok) return r;
+  }
+  return {ok: true};
+}
 /** Explicit conflict resolution: keep my values and store them on top of the current revision. */
 export async function keepMine(ctx, ses) {
   const e = engineOf(ctx), st = saveState(ctx, ses.id);

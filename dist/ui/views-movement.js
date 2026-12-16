@@ -62,7 +62,8 @@ function moveView(ctx, s) {
   try { planned = (e?.weekPlan(s.date)?.occurrences ?? []).filter(o => o.date === s.date && o.kind !== 'rest'
     && !units.some(u => sameTitle(u.details?.title ?? u.note, o.title)) && !open.some(d => sameTitle(d.title, o.title))); } catch { planned = []; }
   const last = recent.find(r => !r.entry.details.physio);
-  const startSport = sp => sp.kind === 'gym' ? ctx.openSheet('exercise', {sportId: sp.id}, `new-${sp.id}`)
+  // Gym tile = empty workout (title first, exercises via the library); "Training zusammenstellen" picks exercises first.
+  const startSport = sp => sp.kind === 'gym' ? startSession(ctx, s, {sport: sp})
     : ctx.openSheet('sportQuick', {sportId: sp.id}, `new-${sp.id}`);
 
   return h('div', {class: 'stack training'},
@@ -97,7 +98,9 @@ function moveView(ctx, s) {
           h('strong', {class: 'hero-title'}, sessionTitle(last.entry)),
           h('span', {class: 'muted'}, last.entry.details.blocks.map(b => b.exercise?.name).filter(Boolean).slice(0, 4).join(' · ')),
           h('button', {type: 'button', class: 'primary full', 'data-key': 'repeat-last', disabled: blocked, onClick: () => startSession(ctx, s, {from: last.entry})},
-            ctx.ico.play(18), 'Letztes Training wiederholen'))
+            ctx.ico.play(18), 'Letztes Training wiederholen'),
+          gym && h('button', {type: 'button', class: 'ghost full', 'data-key': 'compose', disabled: blocked,
+            onClick: () => ctx.openSheet('exercise', {sportId: gym.id}, 'compose')}, ctx.ico.plus(18), 'Neu zusammenstellen'))
           : gym && h('button', {type: 'button', class: 'primary full hero-btn', 'data-key': 'compose', disabled: blocked,
             onClick: () => ctx.openSheet('exercise', {sportId: gym.id}, 'compose')}, ctx.ico.plus(20), 'Training zusammenstellen')),
 

@@ -564,3 +564,12 @@ button.last-cell:hover { color: var(--text); }
 .pulse h1, .pulse h2, .pulse h3 { hyphens: auto; overflow-wrap: break-word; }
 .pulse .lib-top h2 { font-size: 1.375rem; }
 @media (max-width: 419px) { .pulse .lib-top .own-label { display: none; } }
+/* Large text: focus view wraps instead of overflowing */
+.pulse .focus > *, .pulse .focus-head > * { min-width: 0; }
+.pulse .focus-head { flex-wrap: wrap; }
+.pulse .focus-head .grow { flex: 1 1 9rem; }
+.pulse .set-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+.pulse .focus button { white-space: normal; min-width: 0; }
+.pulse .focus .set-done, .pulse .focus .set-n { min-width: 44px; }
+.pulse .focus .icon-btn, .pulse .focus-nav button { min-width: 48px; flex: none; }
+.pulse .focus-nav { flex: none; margin-left: auto; }

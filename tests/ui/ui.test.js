@@ -282,7 +282,7 @@ for (const width of [320, 390, 430]) {
       await click('plus-water'); check('sheet'); await click('sheet-cancel');
       for (const v of ['week', 'shelf', 'profile', 'move']) { await click('nav-' + v); check(v); }
       if (scenario === 'training') {
-        await click('new-sp-gym'); check('library');
+        await click('compose'); check('library');
         await click('pick-pulse:butterfly'); check('library selection');
         await click('ex-muscles'); await click('m-brust'); check('muscles'); await click('muscles-apply');
         await click('info-pulse:butterfly'); check('details'); await click('detail-back');
@@ -725,7 +725,7 @@ test('T10 Physio: only own exercises, no automatic swap suggestions', async () =
 
 test('T11 Zugang: labelled controls, keyboard chips, body view with text alternative, reduced motion', async () => {
   const t = await setup({scenario: 'training'});
-  await t.click('nav-move'); await t.click('new-sp-gym');
+  await t.click('nav-move'); await t.click('compose');
   const chip = t.key('quick-all');
   chip.focus();
   await t.keydown(chip, 'ArrowRight');
@@ -940,5 +940,23 @@ test('A12 corrupt source: recovery mode offers raw export, checked import and re
   assert(/Daten prüfen/.test(t.text()) && /beschädigt/.test(t.text()));
   assert(t.key('export') && t.key('import-file') && t.key('reset-confirm'), 'only recovery tools');
   assert(!t.key('plus-water') && !t.key('nav-today'), 'no normal actions');
+  t.unmount();
+});
+
+test('gym tile starts an empty workout; an own exercise created inside it is added directly', async () => {
+  const t = await setup({scenario: 'figma'});
+  await t.click('nav-move'); await t.click('new-sp-gym');
+  await until(() => t.key('ses-title'), 2000, 'empty session');
+  eq(draft(t).blocks.length, 0);
+  await t.type('ses-title', 'Brusttraining');
+  await t.click('ses-add-ex');
+  await t.click('ex-own');
+  eq(t.key('ex-create').textContent, 'Erstellen und hinzufügen');
+  await t.type('exercise.name', 'Butterfly Eigen');
+  await t.type('exercise.equipment', 'Maschine 04');
+  await t.click('ex-create');
+  await until(() => t.$('[data-key^="set-"][data-key$="-kg"]'), 3000, 'set row after create');
+  eq(draft(t).blocks.map(b => `${b.exercise.name}:${b.sets.length}`), ['Butterfly Eigen:1']);
+  eq(draft(t).title, 'Brusttraining', 'title typed before the new exercise is kept');
   t.unmount();
 });

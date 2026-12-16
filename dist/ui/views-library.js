@@ -4,7 +4,7 @@
 import {register} from './registry.js';
 import {exerciseArt, bodyFigure, BODY, LABEL_AT, groupOf, GROUP_COLOR} from './art.js';
 import {svg} from './dom.js';
-import {METRICS, engineOf, draftOf, flushSession, reloadDraft, startSession, suggestTitle, settings} from './training-shared.js';
+import {METRICS, engineOf, draftOf, flushSession, flushOpenDrafts, reloadDraft, startSession, suggestTitle, settings} from './training-shared.js';
 import {exerciseDetail, thumb} from './views-exercise.js';
 
 const PAGE = 30;
@@ -33,7 +33,7 @@ function librarySheet(ctx, params) {
   const ses = params.sessionId ? draftOf(ctx, s, params.sessionId) : null;
   const physio = !!(ses?.physio || params.physio);
   const fm = ctx.form(formId, () => ({q: '', group: '', equip: '', quick: physio ? 'own' : 'all', sel: [], page: 1, mode: 'browse',
-    name: '', cEquip: '', cGroup: '', metric: physio ? 'reps' : 'kgReps', exId: ctx.f.uuid()}));
+    name: '', equipment: '', cGroup: '', metric: physio ? 'reps' : 'kgReps', exId: ctx.f.uuid()}));
   if (!e) return h('div', {class: 'stack'}, h('h2', {id: 'sheet-title'}, 'Bibliothek nicht verfügbar'),
     h('p', {}, 'Die Übungsbibliothek wird beim Start der App bereitgestellt. Bitte neu laden.'),
     ctx.btn('Schließen', () => ctx.closeSheet(), {class: 'primary full', 'data-key': 'sheet-cancel', 'data-autofocus': ''}));
@@ -234,7 +234,7 @@ async function addSelected(env) {
   const before = ses.blocks.length;
   const res = flushed.ok ? await e.addExercises(ses.id, ids) : flushed;
   delete ctx.ui.pending[key];
-  if (!res.ok) { ctx.ui.errors[key] = ctx.f.errorText(res.code ?? 'STORAGE'); ctx.render(); return; }
+  if (!res.ok) { ctx.ui.errors[key] = ctx.f.errorText(res.code ?? 'STORAGE'); ctx.render(); return res; }
   reloadDraft(ctx, ses.id);
   const view = ctx.form(`ses-view-${ses.id}`, {});
   view.idx = before; view.mode = 'focus';
@@ -324,13 +324,18 @@ function reviewMode(env) {
 
 // ---------- own exercise: saved through the engine, then added to the current selection ----------
 function createForm(env) {
-  const {ctx, e, fm, formId, physio} = env;
+  const {ctx, e, ses, fm, formId, physio} = env;
   const {h} = ctx;
   const groups = muscleGroups(e).filter(g => g !== 'Ausdauer');
   const equip = equipmentTokens(e);
   const pickAndReturn = (id, name) => {
+    // In a running session with nothing else selected, the new exercise goes straight into the workout.
+    if (ses && fm.sel.length === 0) {
+      fm.sel = [id];
+      return addSelected(env).then(r => { if (r && !r.ok) { ctx.ui.errors[formId] = ctx.ui.errors['exercise-add']; setMode(env, 'browse', {focus: 'ex-add-selected'}); } });
+    }
     if (!fm.sel.includes(id)) fm.sel = [...fm.sel, id];
-    Object.assign(fm, {name: '', cEquip: '', cGroup: '', _offer: null, _forceNew: false, exId: ctx.f.uuid(), q: '', group: '', equip: '', quick: physio ? 'own' : 'all'});
+    Object.assign(fm, {name: '', equipment: '', cGroup: '', _offer: null, _forceNew: false, exId: ctx.f.uuid(), q: '', group: '', equip: '', quick: physio ? 'own' : 'all'});
     ctx.announce(`${name} ausgewählt`);
     setMode(env, 'browse', {focus: 'ex-add-selected'});
   };
@@ -340,10 +345,11 @@ function createForm(env) {
     const name = fm.name.trim();
     if (!name) { ctx.fieldError(`${formId}.name`, 'Bitte einen Namen eingeben.'); ctx.ui.focusKey = `${formId}.name`; ctx.render(); return; }
     // Same name and same device is the same exercise; a different device is a variant of its own.
-    const same = e.search({query: name, limit: 100}).items.find(x => norm(x.name) === norm(name) && norm(x.equipment) === norm(fm.cEquip.trim()));
+    const same = e.search({query: name, limit: 100}).items.find(x => norm(x.name) === norm(name) && norm(x.equipment) === norm(fm.equipment.trim()));
     if (same && !fm._forceNew) { fm._offer = same.id; ctx.ui.focusKey = 'use-existing'; ctx.render(); return; }
     ctx.ui.pending[formId] = {busy: true}; ctx.render();
-    const res = await e.saveExercise({id: fm.exId, name, area: fm.cGroup, muscleGroup: fm.cGroup, equipment: fm.cEquip.trim(), metric: fm.metric, archived: false});
+    const flushed = await flushOpenDrafts(ctx);
+    const res = !flushed.ok ? flushed : await e.saveExercise({id: fm.exId, name, area: fm.cGroup, muscleGroup: fm.cGroup, equipment: fm.equipment.trim(), metric: fm.metric, archived: false});
     delete ctx.ui.pending[formId];
     if (!res.ok) { ctx.ui.errors[formId] = ctx.f.errorText(res.code ?? 'STORAGE'); ctx.render(); return; }
     pickAndReturn(res.exerciseId ?? fm.exId, name);
@@ -362,7 +368,7 @@ function createForm(env) {
       h('legend', {class: 'field-legend'}, 'Muskelgruppe'),
       h('div', {class: 'chips'}, groups.map(g => h('button', {type: 'button', class: 'chip', 'aria-pressed': String(fm.cGroup === g), 'data-key': `own-grp-${norm(g)}`,
         onClick: () => { fm.cGroup = fm.cGroup === g ? '' : g; ctx.ui.focusKey = `own-grp-${norm(g)}`; ctx.render(); }}, g)))),
-    ctx.labeled('Gerät', ctx.input(formId, 'cEquip', {maxlength: 100, placeholder: 'Optional, zum Beispiel Maschine 04', list: 'pulse-equipment'}),
+    ctx.labeled('Gerät', ctx.input(formId, 'equipment', {maxlength: 100, placeholder: 'Optional, zum Beispiel Maschine 04', list: 'pulse-equipment'}),
       'Gleicher Name mit anderem Gerät ergibt eine eigene Variante.'),
     h('datalist', {id: 'pulse-equipment'}, equip.map(x => h('option', {value: x}))),
     ctx.labeled('Messart', h('select', {'data-key': `${formId}.metric`, onChange: ev => { fm.metric = ev.target.value; }},
@@ -372,7 +378,7 @@ function createForm(env) {
         ctx.btn('Trotzdem neu', () => { fm._forceNew = true; fm._offer = null; ctx.render(); }, {class: 'ghost', 'data-key': 'force-new'}))),
     ctx.errorFor(formId),
     h('div', {class: 'sheet-foot'},
-      h('button', {type: 'submit', class: 'primary full', 'data-key': 'ex-create', disabled: ctx.busy(formId)}, ctx.busy(formId) ? 'Wird gespeichert …' : 'Erstellen und auswählen')));
+      h('button', {type: 'submit', class: 'primary full', 'data-key': 'ex-create', disabled: ctx.busy(formId)}, ctx.busy(formId) ? 'Wird gespeichert …' : ses && fm.sel.length === 0 ? 'Erstellen und hinzufügen' : 'Erstellen und auswählen')));
 }
 librarySheet.full = true;
 

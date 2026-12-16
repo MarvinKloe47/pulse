@@ -39,7 +39,7 @@ try {
     await shot('01-training');
 
     // 2 · Library: search "pec" finds Butterfly via its English name (T03), selection with order numbers
-    await k('new-sp-gym').click();
+    await k('compose').click();
     await k('exercise.q').fill('pec');
     await page.locator('label[for="ex-pulse-butterfly"]').click();
     await k('exercise.q').fill('');

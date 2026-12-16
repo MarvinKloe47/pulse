@@ -1,5 +1,6 @@
-// Shared, read-only helpers for the training views. Nothing here computes XP, minutes or quests:
-// it only reads snapshots, builds draft payloads for SESSION_SAVE and formats values for display.
+// Shared helpers for the training views. All training data goes through the Exercise Engine that the caller passes to
+// mount(root, store, engine) (contract/exercise-api.md). Nothing here computes XP, minutes, volume, bests or quests,
+// and there is no catalog, favourite store or timer of our own: the UI keeps only the form on screen.
 import {uuid as uid} from './format.js';
 
 export const METRICS = {
@@ -11,21 +12,22 @@ export const METRICS = {
 };
 export const FIELD = {kg: {label: 'kg', mode: 'decimal'}, reps: {label: 'Wdh.', mode: 'numeric'}, seconds: {label: 'Sek.', mode: 'numeric'}, metres: {label: 'Meter', mode: 'numeric'}};
 export const UNIT_KINDS = ['training', 'sport', 'physio'];
-/** Default rest between work sets when an exercise has no own pause (UI preference, not stored). */
-export const DEFAULT_REST = 90;
+export const REST_CHOICES = [60, 90, 120, 180];
 
 export function settings(s) { return s.movement?.settings ?? {sports: [], physioEnabled: false, mode: 'diary'}; }
-export function latestTemplates(s) {
-  const by = new Map();
-  for (const t of s.movement?.templates ?? []) if (!by.has(t.id) || by.get(t.id).version < t.version) by.set(t.id, t);
-  const m = settings(s);
-  return [...by.values()].filter(t => t.physio ? m.physioEnabled : m.sports.some(sp => sp.id === t.sportId));
+export function engineOf(ctx) { return ctx.engine ?? null; }
+export function latestTemplates(ctx, s) {
+  const e = engineOf(ctx), m = settings(s);
+  const list = e ? e.templates() : [];
+  return list.filter(t => t.physio ? m.physioEnabled : m.sports.some(sp => sp.id === t.sportId));
 }
 export function sessionTitle(e) { return e.details?.title || e.note || ({training: 'Training', sport: 'Sport', physio: 'Physio'})[e.kind]; }
 export function emptySet(kind = 'work') { return {id: uid(), kind, done: false, kg: null, reps: null, seconds: null, metres: null}; }
 export function drafts(s) { return (s.movement?.drafts ?? []).filter(d => !d.date || d.date === s.date); }
+export const fieldsOf = metric => METRICS[metric]?.fields ?? METRICS.reps.fields;
+export const deviceOf = b => b.equipmentConfig ?? b.exercise?.equipment ?? '';
 
-/** Finished sessions of the last `days` days up to `date`, newest first. Read-only. */
+/** Finished sessions of the last `days` days up to `date`, newest first. Read-only (snapshots). */
 export function recentSessions(ctx, date, days = 14) {
   const out = [];
   for (let i = 0; i < days; i++) {
@@ -35,20 +37,11 @@ export function recentSessions(ctx, date, days = 14) {
   }
   return out;
 }
-/** Last completed values for an exercise before `date` (same exercise id), by set position. */
-export function lastValues(ctx, exerciseId, date, excludeId) {
-  for (const {entry, date: d} of recentSessions(ctx, date, 60)) {
-    if (entry.id === excludeId) continue;
-    const b = entry.details.blocks.find(x => x.exerciseId === exerciseId);
-    if (b) return {date: d, sets: b.sets.filter(x => x.done !== false && x.kind !== 'warmup')};
-  }
-  return null;
-}
-/** Exercise ids used in recent sessions, most recent first. */
-export function recentExerciseIds(ctx, date) {
-  const ids = [];
-  for (const {entry} of recentSessions(ctx, date, 60)) for (const b of entry.details.blocks) if (!ids.includes(b.exerciseId)) ids.push(b.exerciseId);
-  return ids;
+/** Last confirmed sets for exactly this exercise and device (engine rule), or null. */
+export function lastValues(ctx, b, excludeSessionId) {
+  const e = engineOf(ctx);
+  if (!e || !b.exerciseId) return null;
+  try { return e.lastValues(b.exerciseId, {equipment: deviceOf(b), metric: b.exercise?.metric, excludeSessionId}); } catch { return null; }
 }
 
 export function setText(f, set) {
@@ -59,73 +52,178 @@ export function setText(f, set) {
   if (set.seconds != null) parts.push(`${set.seconds} s`);
   return parts.join(' × ') || '—';
 }
-/** Short form for the narrow "Vorher" column: 40×12, 30 s, 500 m×120 s. */
+/** Short form for the "Letztes Mal" column: 35 × 12, 30 s, 500 m × 120 s. */
 export function prevText(f, set) {
   const parts = [];
   if (set.kg != null) parts.push(f.num(set.kg));
   if (set.reps != null) parts.push(String(set.reps));
   if (set.metres != null) parts.push(`${f.num(set.metres)} m`);
   if (set.seconds != null) parts.push(`${set.seconds} s`);
-  return parts.join('×') || '—';
+  return parts.join(' × ') || '—';
 }
 export function sportKind(s, ses) {
   if (ses.physio) return 'physio';
   return settings(s).sports.find(x => x.id === ses.sportId)?.kind ?? 'custom';
 }
+const TRAINING_TITLE = {Brust: 'Brusttraining', 'Rücken': 'Rückentraining', Beine: 'Beintraining', Schultern: 'Schultertraining', Arme: 'Armtraining', Bauch: 'Bauchtraining', Waden: 'Wadentraining'};
+/** Suggested editable title for a first training: "Brusttraining" for one muscle group, "Mein Training" when mixed. */
+export function suggestTitle(exercises) {
+  const groups = [...new Set(exercises.map(x => x.muscleGroup || x.area).filter(Boolean))];
+  return groups.length === 1 && TRAINING_TITLE[groups[0]] ? TRAINING_TITLE[groups[0]] : 'Mein Training';
+}
+const TYPE_OF = {gym: 'workout', football: 'practice', endurance: 'individual', custom: 'individual'};
 
-export async function startSession(ctx, s, {template, from, sport, physio}) {
+/**
+ * Start a session through the engine. With `exerciseIds`, the draft is created only together with its first exercises,
+ * so cancelling the library before adding leaves no empty draft behind.
+ */
+export async function startSession(ctx, s, {template, from, planned, sport, physio, exerciseIds, title, type, open = true}) {
+  const e = engineOf(ctx);
+  if (!e) return {ok: false, code: 'CONFIG'};
   const m = settings(s);
-  const base = template ?? from?.details ?? null;
-  const isPhysio = !!(physio || base?.physio);
-  const sportId = isPhysio ? null : (sport?.id ?? base?.sportId ?? m.sports[0]?.id ?? null);
-  const blocks = (base?.blocks ?? []).map(b => ({
-    id: uid(), exerciseId: b.exerciseId, exercise: b.exercise, side: b.side ?? null, ...(b.pause != null ? {pause: b.pause} : {}),
-    sets: Array.from({length: Math.max(1, typeof b.sets === 'number' ? b.sets : b.sets?.length ?? 1)}, () => emptySet())
-  }));
-  const sp = m.sports.find(x => x.id === sportId);
-  const session = {
-    id: uid(), date: s.date, templateRef: template ? {id: template.id, version: template.version} : (from?.details?.templateRef ?? null),
-    occurrenceId: null, sportId, physio: isPhysio, title: base?.title ?? (isPhysio ? 'Meine Physio' : sp?.kind === 'gym' ? '' : sp?.name ?? ''),
-    type: isPhysio ? 'therapy' : sp?.kind === 'football' ? 'practice' : sp?.kind === 'gym' ? 'workout' : 'individual',
-    startedAt: new Date().toISOString(), minutes: null, blocks,
-    pain: isPhysio ? {leftBefore: null, rightBefore: null, leftAfter: null, rightAfter: null} : null, note: ''
-  };
-  const res = await ctx.run('session-start', 'SESSION_SAVE', {session}, {quiet: true, date: s.date});
-  if (res.ok) ctx.go('session', {id: session.id});
-  return res;
+  const isPhysio = !!(physio || template?.physio || from?.details?.physio || planned?.physio);
+  const sp = isPhysio ? null : sport ?? m.sports.find(x => x.id === (template?.sportId ?? from?.details?.sportId ?? planned?.sportId)) ?? m.sports[0];
+  const key = 'session-start';
+  ctx.ui.pending[key] = {busy: true}; delete ctx.ui.errors[key]; ctx.render();
+  const res = await e.startSession({sportId: sp?.id ?? null, physio: isPhysio, date: s.date,
+    ...(planned?.occurrenceId ? {occurrenceId: planned.occurrenceId} : {}),
+    title: title ?? template?.title ?? from?.details?.title ?? planned?.title ?? (isPhysio ? 'Physio' : sp && sp.kind !== 'gym' ? sp.name : ''),
+    type: type ?? (isPhysio ? 'therapy' : TYPE_OF[sp?.kind] ?? 'workout'),
+    ...(template ? {templateRef: {id: template.id, version: template.version}} : {})});
+  let out = res;
+  const source = from?.details?.blocks ?? planned?.blocks;
+  if (res.ok && source?.length) {
+    // Repeat a finished unit: same exercises and set count, empty values and no checks.
+    const draft = e.drafts(s.date).find(d => d.id === res.sessionId);
+    if (draft) {
+      draft.blocks = source.map((b, bi) => ({id: `${draft.id}-b${bi}`, exerciseId: b.exerciseId, exercise: b.exercise, side: b.side ?? null,
+        ...(b.pause != null ? {pause: b.pause} : {}), ...(b.equipmentConfig ? {equipmentConfig: b.equipmentConfig} : {}),
+        sets: Array.from({length: Math.max(1, b.setCount ?? b.sets?.length ?? 1)}, (_, si) => ({id: `${draft.id}-b${bi}-s${si}`, kind: b.sets?.[si]?.kind === 'warmup' ? 'warmup' : 'work', done: false, kg: null, reps: null, seconds: null, metres: null}))}));
+      out = await e.saveDraft(draft);
+    }
+  }
+  if (res.ok && exerciseIds?.length) {
+    out = await e.addExercises(res.sessionId, exerciseIds);
+    if (!out.ok) await e.discardSession(res.sessionId); // no visible empty draft
+  }
+  delete ctx.ui.pending[key];
+  if (!out.ok) { ctx.ui.errors[key] = ctx.f.errorText(out.code ?? 'STORAGE'); ctx.render(); return out; }
+  if (open) { ctx.ui.history = []; ctx.go('session', {id: res.sessionId}, {replace: true}); }
+  return {...out, sessionId: res.sessionId};
 }
 
 // ---------- draft handling ----------
+// The engine debounces and saves (scheduleDraft/flushDraft). The UI only serialises its own calls so a new save
+// never starts while the previous one is in flight, and keeps the form on screen until the store confirms.
 export function savingFor(ctx) { return ctx.ui.sessionSaving ??= new Map(); }
+function saveState(ctx, id) { const m = savingFor(ctx); if (!m.has(id)) m.set(id, {inflight: null, again: false, code: null}); return m.get(id); }
+export function saveCode(ctx, id) { return savingFor(ctx).get(id)?.code ?? null; }
 export function draftOf(ctx, s, id) {
   const key = `session-${id}`;
   if (ctx.ui.forms[key]) return ctx.ui.forms[key];
-  const d = (s.movement?.drafts ?? []).find(x => x.id === id);
+  const d = (s.movement?.drafts ?? []).find(x => x.id === id) ?? engineOf(ctx)?.pendingDraft?.(id);
   if (!d) return null;
   ctx.ui.forms[key] = structuredClone(d);
   return ctx.ui.forms[key];
 }
-/** Debounced SESSION_SAVE of the draft on screen; `now` saves immediately. */
-export function persist(ctx, session, {now = false} = {}) {
-  const st = savingFor(ctx).get(session.id) ?? {};
-  savingFor(ctx).set(session.id, st);
-  clearTimeout(st.timer);
-  session._dirty = true;
-  const account = ctx.ui.account;
-  const go = async () => {
-    if (ctx.ui.account !== account || ctx.ui.disposed) return;
-    if (ctx.busy(`draft-${session.id}`)) { st.again = true; return; }
-    const res = await ctx.run(`draft-${session.id}`, 'SESSION_SAVE', {session: cleanSession(session)}, {quiet: true, date: session.date});
-    if (res.ok && !st.again) { session._dirty = false; ctx.render(); }
-    if (st.again) { st.again = false; go(); }
-  };
-  if (now) go(); else st.timer = setTimeout(go, 700);
+/** Drop the local copy so the next render shows the stored draft (after engine operations changed it). */
+export function reloadDraft(ctx, id) { delete ctx.ui.forms[`session-${id}`]; }
+export function storedDraft(ctx, id) { try { return (ctx.store.read().movement?.drafts ?? []).find(d => d.id === id) ?? null; } catch { return null; } }
+
+/** Save the draft on screen: typing waits ~0.6 s, taps save at once. Resolves with the store's answer. */
+export function persist(ctx, ses, {now = false} = {}) {
+  const e = engineOf(ctx);
+  if (!e) return Promise.resolve({ok: false, code: 'CONFIG'});
+  const st = saveState(ctx, ses.id);
+  ses._dirty = true;
+  if (st.code === 'CONFLICT') return Promise.resolve({ok: false, code: 'CONFLICT'}); // waits for an explicit decision
+  st.code = null;
+  const delayMs = now ? 0 : 600;
+  // A save that is still waiting for its timer takes the newer values; a save in flight is followed by one more.
+  if (e.pendingDraft?.(ses.id)) { const p = e.scheduleDraft(cleanSession(ctx, ses), {delayMs}); return st.inflight ? p : track(ctx, ses, st, p); }
+  if (st.inflight) { st.again = true; return st.inflight; }
+  return track(ctx, ses, st, e.scheduleDraft(cleanSession(ctx, ses), {delayMs}));
 }
-/** Strip UI-only helper fields (raw input text, flags) before sending a session to the store. */
-export function cleanSession(ses) {
+function track(ctx, ses, st, promise) {
+  const account = ctx.ui.account;
+  const p = promise.then(res => {
+    if (st.inflight === p) st.inflight = null;
+    if (ctx.ui.account !== account || ctx.ui.disposed) return res;
+    if (st.again && res.ok) { st.again = false; persist(ctx, ses, {now: true}); }
+    else if (res.ok) { ses._dirty = false; st.code = null; }
+    else { st.again = false; st.code = res.code ?? 'STORAGE'; }
+    ctx.render();
+    return res;
+  });
+  st.inflight = p;
+  return p;
+}
+/** Wait until everything typed so far is stored (before navigation, timer, swap, finish). */
+export async function flushSession(ctx, ses) {
+  const st = saveState(ctx, ses.id);
+  for (let i = 0; i < 5 && st.inflight; i++) await st.inflight;
+  if (ses._dirty && !st.code) await persist(ctx, ses, {now: true});
+  for (let i = 0; i < 5 && st.inflight; i++) await st.inflight;
+  if (st.code) return {ok: false, code: st.code};
+  const f = await engineOf(ctx)?.flushDraft?.(ses.id);
+  if (f && !f.ok) { st.code = f.code; ctx.render(); return f; }
+  return {ok: true};
+}
+/** Explicit conflict resolution: keep my values and store them on top of the current revision. */
+export async function keepMine(ctx, ses) {
+  const e = engineOf(ctx), st = saveState(ctx, ses.id);
+  await ctx.store.refresh?.();
+  const res = await e.saveDraft(cleanSession(ctx, ses));
+  st.code = res.ok ? null : res.code; if (res.ok) ses._dirty = false;
+  ctx.render();
+  return res;
+}
+/** Explicit conflict resolution: drop my values and show the stored draft. */
+export async function takeStored(ctx, ses) {
+  const st = saveState(ctx, ses.id);
+  await ctx.store.refresh?.();
+  st.code = null; st.again = false;
+  // a deliberate saveDraft of the stored version clears the engine's conflict mark without changing data
+  const stored = storedDraft(ctx, ses.id);
+  if (stored) await engineOf(ctx).saveDraft(stored);
+  reloadDraft(ctx, ses.id);
+  ctx.render();
+}
+/** Strip UI-only helper fields (raw input text, flags); the persisted rest timer always comes from the store. */
+export function cleanSession(ctx, ses) {
   const out = {};
   for (const [k, v] of Object.entries(ses)) if (!k.startsWith('_')) out[k] = v;
-  out.minutes = ses.minutes == null || String(ses.minutes).trim() === '' ? null : Number(ses.minutes);
-  out.blocks = (ses.blocks ?? []).map(({_open, ...b}) => ({...b, sets: b.sets.map(({_raw, ...x}) => x)}));
+  out.blocks = (ses.blocks ?? []).map(b => { const o = {}; for (const [k, v] of Object.entries(b)) if (!k.startsWith('_')) o[k] = v; o.sets = b.sets.map(({_raw, ...x}) => x); return o; });
+  const stored = storedDraft(ctx, ses.id);
+  if (stored?.restTimer != null) out.restTimer = stored.restTimer; else delete out.restTimer;
   return structuredClone(out);
 }
+
+// ---------- exercise media ----------
+/** Public catalog images live next to the core (dist/core/data/images); only same-origin relative paths are used. */
+export function imageUrl(img) {
+  const u = String(img?.url ?? '');
+  if (!/^data\/images\/[\w.-]+\.(png|jpe?g|webp)$/i.test(u)) return null;
+  return new URL(`../core/${u}`, import.meta.url).href;
+}
+
+/**
+ * Alternatives from the engine (contract v2: {comparable, other, disabled}). Without the engine method only
+ * same-muscle matches from search() are shown, labelled as such and never as equivalent. Physio gets none.
+ */
+export function alternativesOf(ctx, ex, {physio = false, limit = 6} = {}) {
+  const e = engineOf(ctx);
+  if (!e || !ex || physio) return {variants: [], others: [], disabled: !!physio};
+  if (typeof e.alternatives === 'function') {
+    let r;
+    try { r = e.alternatives(ex.id, {physio, limit}); } catch { r = null; }
+    if (r) return {variants: (r.comparable ?? []).slice(0, limit), others: (r.other ?? []).slice(0, limit), disabled: !!r.disabled};
+  }
+  const group = ex.muscleGroup || ex.area;
+  if (!group) return {variants: [], others: [], disabled: false};
+  const others = e.search({muscleGroup: group, metric: ex.metric, limit: limit + 1}).items.filter(x => x.id !== ex.id).slice(0, limit)
+    .map(x => ({exercise: x, reason: [x.muscleGroup, x.equipment].filter(Boolean).join(' · '), relationship: 'same-muscle'}));
+  return {variants: [], others, disabled: false};
+}
+/** "Weitere Brustübungen" (concept wording). */
+export const othersTitle = group => group ? `Weitere ${group}übungen` : 'Weitere Übungen';

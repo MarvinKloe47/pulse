@@ -15,7 +15,7 @@
 </head>
 <body>
 <details id="devbar"><summary>Testmodus (Mock, keine echten Daten)</summary><div class="tools">
-  <select id="scenario" aria-label="Szenario"><option value="empty">Leeres Profil</option><option value="figma">Beispieltag (fiktiv)</option></select>
+  <select id="scenario" aria-label="Szenario"><option value="empty">Leeres Profil</option><option value="figma">Beispieltag (fiktiv)</option><option value="training">Training (Testdaten)</option></select>
   <select id="mode" aria-label="Modus"><option value="local">Lokal</option><option value="supabase">Cloud (Mock-Login)</option></select>
   <button id="apply">Neu starten</button>
   <button data-fail="STORAGE">Nächstes Speichern: Fehler</button>
@@ -28,13 +28,16 @@
 <script type="module">
   import {mount} from '../../dist/ui/app.js';
   import {createMockStore} from './mock-store.js';
+  import {createMockEngine} from './mock-engine.js';
   const q = new URLSearchParams(location.search);
   const scenario = q.get('scenario') ?? 'empty', mode = q.get('mode') ?? 'local';
   document.querySelector('#scenario').value = scenario;
   document.querySelector('#mode').value = mode;
   const store = createMockStore({mode, scenario, latency: Number(q.get('latency') ?? 150), today: q.get('today') ?? undefined});
-  const unmount = mount(document.querySelector('#app'), store);
-  window.__pulse = {store, unmount};
+  // Like dist/main.js after integration: the caller creates the engine once and passes it as third argument.
+  const engine = createMockEngine({store, swap: q.get('swap') !== 'off'});
+  const unmount = mount(document.querySelector('#app'), store, engine);
+  window.__pulse = {store, engine, unmount};
   document.querySelector('#apply').onclick = () => {
     q.set('scenario', document.querySelector('#scenario').value); q.set('mode', document.querySelector('#mode').value);
     location.search = q.toString();

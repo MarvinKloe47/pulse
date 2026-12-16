@@ -263,7 +263,7 @@ test('A10 day changes while the form is open: date must be confirmed', async () 
 
 // ---------- Layout ----------
 for (const width of [320, 390, 430]) {
-  for (const scenario of ['figma', 'empty']) {
+  for (const scenario of ['figma', 'empty', 'training']) {
     test(`A14 layout ${width}px (${scenario}): no overflow, all controls ≥44 px, sheet fits`, async () => {
       const frame = document.createElement('iframe');
       frame.style.cssText = `width:${width}px;height:740px;border:0`;
@@ -274,30 +274,32 @@ for (const width of [320, 390, 430]) {
       const doc = frame.contentDocument;
       doc.querySelector('#devbar')?.remove();
       const problems = [...checkLayout(doc)];
-      const click = async k => { doc.querySelector(`[data-key="${k}"]`)?.click(); await sleep(60); };
-      if (scenario === 'empty') {
-        problems.push(...checkLayout(doc).map(p => 'setup: ' + p));
-        await click('setup-later');
-      }
-      problems.push(...checkLayout(doc).map(p => 'today: ' + p));
-      await click('plus-water');
-      problems.push(...checkLayout(doc).map(p => 'sheet: ' + p));
-      await click('sheet-cancel');
-      for (const v of ['week', 'shelf', 'profile', 'move']) { await click('nav-' + v); problems.push(...checkLayout(doc).map(p => `${v}: ` + p)); }
-      if (scenario === 'figma') {
-        await click('new-sp-gym'); await sleep(80);
-        await click('ses-add-ex'); await sleep(60);
-        problems.push(...checkLayout(doc).map(p => 'library: ' + p));
-        for (const k of ['pick-cat-bench-press', 'pick-cat-pull-up', 'pick-cat-treadmill']) await click(k);
-        await click('ex-add-selected'); await sleep(120);
-        const kg = doc.querySelector('[data-key$="-kg"]'); kg.value = '22,5'; kg.dispatchEvent(new Event('input', {bubbles: true}));
-        const reps = doc.querySelector('[data-key$="-reps"]'); reps.value = '10'; reps.dispatchEvent(new Event('input', {bubbles: true}));
-        doc.querySelector('[data-key^="done-"]').click(); await sleep(80);
-        problems.push(...checkLayout(doc).map(p => 'session: ' + p));
-        doc.querySelector('[data-key^="blk-menu-"]').click(); await sleep(60);
-        problems.push(...checkLayout(doc).map(p => 'block menu: ' + p));
-        await click('sheet-cancel'); await click('ses-finish');
-        problems.push(...checkLayout(doc).map(p => 'finish: ' + p));
+      const check = name => problems.push(...checkLayout(doc).map(p => `${name}: ` + p));
+      const click = async k => { doc.querySelector(`[data-key="${k}"]`)?.click(); await sleep(80); };
+      const wait = async sel => { for (let i = 0; i < 60 && !doc.querySelector(sel); i++) await sleep(30); };
+      if (scenario === 'empty') { check('setup'); await click('setup-later'); }
+      check('today');
+      await click('plus-water'); check('sheet'); await click('sheet-cancel');
+      for (const v of ['week', 'shelf', 'profile', 'move']) { await click('nav-' + v); check(v); }
+      if (scenario === 'training') {
+        await click('new-sp-gym'); check('library');
+        await click('pick-pulse:butterfly'); check('library selection');
+        await click('ex-muscles'); await click('m-brust'); check('muscles'); await click('muscles-apply');
+        await click('info-pulse:butterfly'); check('details'); await click('detail-back');
+        await click('info-pulse:bench-barbell'); await sleep(150); check('details image'); await click('detail-back');
+        await click('sheet-cancel'); await click('close-discard');
+        await click('tpl-tpl-chest'); await wait('[data-key="focus-title"]'); await sleep(100);
+        doc.querySelector('[data-key^="last-"]')?.click(); await sleep(60);
+        doc.querySelector('[data-key^="done-"]')?.click(); await sleep(120);
+        check('focus');
+        await click('focus-swap'); await click('swap-pick-pulse:cable-fly'); check('swap'); await click('sheet-cancel');
+        await click('ses-toggle-view'); check('overview');
+        doc.querySelector('[data-key^="blk-menu-"]').click(); await sleep(80); check('block menu'); await click('sheet-cancel');
+        await click('ses-finish'); check('finish'); await click('sheet-cancel');
+        doc.documentElement.style.fontSize = '200%'; await sleep(80);
+        await click('ses-toggle-view');
+        problems.push(...checkLayout(doc).filter(p => /horizontal scroll|beyond viewport|outside viewport/.test(p)).map(p => 'focus 200 %: ' + p));
+        doc.documentElement.style.fontSize = '';
       }
       eq([...new Set(problems)], [], 'layout problems');
     });
@@ -445,247 +447,369 @@ test('routine without any required step is refused', async () => {
   t.unmount();
 });
 
-// ---------- Sport ----------
-/** Open the library from a running session and create an own exercise there. */
-async function ownExercise(t, name, equipment = '') {
-  await t.click('ses-add-ex');
-  await t.click('ex-own');
-  await t.type('exercise.name', name);
-  if (equipment) await t.type('exercise.equipment', equipment);
-  await t.click('ex-create'); await settle(60);
-}
-const firstSet = t => t.$('[data-key^="done-"]').dataset.key.slice(5);
+// ---------- Training V2: T01–T12 (Pulse-Training.md), mock store + mock engine, test data only ----------
+const until = async (fn, ms = 2000, msg = 'condition') => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (await fn()) return; await sleep(25); }
+  throw new Error(`timeout: ${msg}`);
+};
+const draft = t => t.snap().movement.drafts[0];
+const sets = t => [...t.root.querySelectorAll('[data-key^="done-"]')].map(b => b.dataset.key.slice(5));
+const startTemplate = async t => { await t.click('nav-move'); await t.click('tpl-tpl-chest'); await until(() => t.key('focus-title'), 2000, 'focus view'); };
 
-test('P07/A28/A29 chest training with Butterfly: draft survives reload, finish once, template restarts with empty sets and last values', async () => {
-  let store;
-  const t = await setup({today: '2026-12-14', before: s => { store = s; }});
-  await t.click('move-start');
-  await t.click('new-sp-gym'); await settle(40);
-  await t.type('ses-title', 'Brusttraining');
-  await ownExercise(t, 'Butterfly', 'Maschine 04');
-  const set = firstSet(t);
-  await t.type(`set-${set}-kg`, '40');
-  await t.type(`set-${set}-reps`, '12');
-  await t.click(`done-${set}`); await settle(60);
-  const draft = store.read().movement.drafts[0];
-  eq([draft.title, draft.blocks[0].exercise.name, draft.blocks[0].sets[0].kg, draft.blocks[0].sets[0].reps, draft.blocks[0].sets[0].done], ['Brusttraining', 'Butterfly', '40', 12, true]);
-  eq(store.read().xp, 3850, 'no XP for a draft (seed: 3750 + protein + physio)');
-  t.unmount();
-  const root = document.createElement('div'); document.querySelector('#host').replaceChildren(root);
-  const {mount} = await import('../../dist/ui/app.js');
-  const un = mount(root, store); await settle();
-  const resume = root.querySelector(`[data-key="resume-${draft.id}"]`);
-  assert(resume, 'Training fortsetzen offered');
-  resume.click(); await settle();
-  eq(root.querySelector(`[data-key="set-${set}-kg"]`).value, '40', 'values restored');
-  root.querySelector('[data-key="ses-finish"]').click(); await settle();
-  const min = root.querySelector('[data-key="ses-minutes"]'); min.value = '45'; min.dispatchEvent(new Event('input'));
-  root.querySelector('[data-key="ses-template"]').click();
-  root.querySelector('[data-key="ses-finish-confirm"]').click(); await settle(120);
-  const e = store.read().day.entries.find(x => x.id === draft.id);
-  eq([e.kind, e.amount], ['training', 45], 'one training entry');
-  eq(store.read().movement.templates.length, 1, 'template saved');
-  // next week
-  store._control.setToday('2026-12-21'); await settle();
-  root.querySelector('[data-key="nav-move"]').click(); await settle();
-  const tpl = root.querySelector('[data-key^="tpl-"]');
-  assert(tpl && /Brusttraining starten/.test(tpl.getAttribute('aria-label')), 'template offered');
-  tpl.click(); await settle(80);
-  assert(/Butterfly/.test(root.innerText), 'exercise ready');
-  const kg = root.querySelector('[data-key$="-kg"]');
-  eq(kg.value, '', 'today empty');
-  eq(kg.placeholder, '40', 'previous value next to it');
-  assert(/Zuletzt: 40 kg × 12/.test(root.innerText), 'last values shown');
-  assert(!root.querySelector('[aria-pressed=true].set-done'), 'no checks carried over');
-  // a tap on the check takes last time's values for empty fields
-  root.querySelector('[data-key^="done-"]').click(); await settle(60);
-  const d2 = store.read().movement.drafts[0].blocks[0].sets[0];
-  eq([d2.kg, d2.reps, d2.done], ['40', 12, true], 'empty set filled from last time when checked');
-  eq(store.read('2026-12-14').day.entries.find(x => x.id === draft.id).amount, 45, 'history unchanged');
-  un();
-});
-
-test('set cannot be checked with incomplete values; unchecked filled sets need confirmation at finish', async () => {
-  const t = await setup();
-  await t.click('move-start'); await t.click('new-sp-gym'); await settle(40);
-  await t.type('ses-title', 'Freies Training');
-  await ownExercise(t, 'Bankdrücken');
-  const set = firstSet(t);
-  await t.type(`set-${set}-kg`, '2,5,5');
-  await t.click(`done-${set}`);
-  assert(/Bitte alle Werte gültig/.test(t.text()));
-  await t.type(`set-${set}-kg`, '0');
-  await t.type(`set-${set}-reps`, '10');
+test('T01 Vorlage: start from template, empty inputs, comparison from the same exercise and device, template unchanged', async () => {
+  const t = await setup({scenario: 'training'});
+  await startTemplate(t);
+  assert(/Übung 1 von 3/.test(t.root.textContent) && t.key('focus-title').textContent === 'Butterfly', 'focus on exercise 1 of 3');
+  const d = draft(t);
+  eq(d.blocks.map(b => b.sets.length), [3, 3, 3], 'set count from the template');
+  assert(d.blocks.every(b => b.sets.every(s => s.kg == null && s.reps == null && !s.done)), 'no foreign values, nothing checked');
+  const ids = sets(t);
+  eq(t.key(`last-${ids[0]}`).textContent, '35 × 12', 'last time from the last Butterfly session (work sets only)');
+  eq(t.key(`set-${ids[0]}-kg`).value, '', 'input stays empty until the user taps');
+  const tpl = () => t.snap().movement.templates.filter(x => x.id === 'tpl-chest').length;
   await t.click('ses-finish');
-  await t.type('ses-minutes', '20');
-  await t.click('ses-finish-confirm'); await settle(40);
-  assert(/nicht abgehakt/.test(t.text()), 'warns about filled but unchecked set');
-  eq(t.snap().day.entries.filter(e => e.kind === 'training').length, 0, 'nothing saved before the second tap');
-  await t.click('ses-finish-confirm'); await settle(120);
-  eq(t.snap().day.entries.filter(e => e.kind === 'training').length, 1);
+  assert(t.key('tpl-changes') == null || /Keine Änderungen/.test(t.$('.pulse-sheet').innerText), 'no template diff without changes');
+  t.unmount();
+  eq(tpl(), 1, 'template untouched');
+});
+
+test('T02 Erstauswahl: Gym → Brust → three exercises in one step, title "Brusttraining", cancelling leaves no draft', async () => {
+  const t = await setup({scenario: 'figma'});
+  await t.click('nav-move');
+  await t.click('compose');
+  assert(t.$('.pulse-sheet.full'), 'library opens fullscreen');
+  assert(!t.key('ex-add-selected'), 'no add button before a selection');
+  await t.click('sheet-cancel'); await settle(60);
+  eq(t.snap().movement.drafts.length, 0, 'cancel leaves no empty draft');
+  await t.click('compose');
+  await t.click('grp-brust');
+  assert(t.key('clear-group'), 'active filter shown as removable chip');
+  for (const id of ['pulse:bench-barbell', 'pulse:butterfly', 'pulse:cable-fly']) await t.click(`pick-${id}`);
+  eq(t.key('ex-add-selected').textContent, '3 Übungen hinzufügen');
+  eq(t.$('[data-key="pick-pulse:cable-fly"]').closest('li').querySelector('.pick').textContent, '3', 'order number');
+  await t.click('ex-review');
+  await t.click('rev-up-pulse:cable-fly');
+  await t.click('review-back');
+  await t.click('ex-add-selected');
+  await until(() => t.key('focus-title'), 2000, 'session opens');
+  const d = draft(t);
+  eq(d.title, 'Brusttraining', 'suggested title');
+  eq(d.blocks.map(b => b.exerciseId), ['pulse:bench-barbell', 'pulse:cable-fly', 'pulse:butterfly'], 'reordered selection');
+  eq(t.commands.filter(c => c.type === 'SESSION_ADD_EXERCISES').length, 1, 'added in one command');
   t.unmount();
 });
 
-test('training overview: colored tiles, rest day tile, templates, recently trained, week strip', async () => {
-  const t = await setup({scenario: 'empty'});
-  await t.click('sport-sport-gym'); await t.click('sport-sport-football'); await t.click('physio-toggle');
-  await t.click('setup-save'); await settle(60);
-  await t.click('nav-move');
-  assert(t.key('nav-move').getAttribute('aria-current') === 'page', 'Training is its own navigation item');
-  for (const k of ['new-sport-gym', 'new-sport-football', 'new-physio', 'rest-on', 'add-sport']) assert(t.key(k)?.classList.contains('tile'), `tile ${k}`);
-  assert(t.key('new-sport-gym').querySelector('svg') && /Fitnessstudio/.test(t.key('new-sport-gym').textContent), 'tile with illustration and name');
-  assert(t.root.querySelectorAll('.wk-day').length === 7, 'week strip has seven days');
-  await t.click('rest-on'); await settle(30);
-  eq(t.snap().day.rest, true, 'rest day via tile');
-  assert(t.key('rest-off')?.getAttribute('aria-pressed') === 'true' && t.key('new-sport-gym').disabled, 'rest active, starting blocked');
-  await t.click('rest-off'); await settle(30);
-  eq(t.snap().day.rest, false);
-  // finish one football unit without exercises → recently trained
-  await t.click('new-sport-football'); await settle(40);
-  assert(t.key('nav-move').getAttribute('aria-current') === 'page', 'session belongs to Training');
-  await t.click('ses-finish'); await t.type('ses-minutes', '90'); await t.click('ses-finish-confirm'); await settle(120);
-  await t.click('nav-move');
-  assert(/Zuletzt trainiert/.test(t.text()) && /Fußball/.test(t.$('.recent').innerText), 'recently trained listed');
-  assert(/90/.test(t.$('.week-strip').innerText), 'week strip shows the store minutes');
-  t.unmount();
-});
-
-test('exercise library: live search, muscle group and equipment filter, multi-select adds three at once', async () => {
-  const t = await setup();
-  await t.click('move-start'); await t.click('new-sp-gym'); await settle(40);
-  await t.click('ses-add-ex');
-  assert(t.$('.pulse-sheet.full'), 'library is a fullscreen sheet');
-  eq(t.key('ex-add-selected').disabled, true, 'nothing selected yet');
-  await t.type('exercise.q', 'rud'); await settle();
-  const names = () => [...t.root.querySelectorAll('.ex-list strong')].map(x => x.textContent);
-  eq(names(), ['Einarmiges Rudern', 'Langhantelrudern', 'Rudergerät', 'Rudern sitzend'], 'live search');
+test('T03 Suchqualität: "Pec Deck" finds Butterfly, selection survives filter changes, close asks only with a selection', async () => {
+  const t = await setup({scenario: 'figma'});
+  await t.click('nav-move'); await t.click('compose');
+  await t.type('exercise.q', 'Pec Deck'); await settle();
+  eq(t.$('.ex-list .ex-text strong')?.textContent, 'Butterfly', 'English name finds Butterfly first');
+  await t.click('pick-pulse:butterfly');
+  await t.type('exercise.q', 'kabel'); await settle();
+  assert(t.key('pick-pulse:cable-fly'), 'equipment term finds Kabelzug-Flys');
   await t.type('exercise.q', ''); await settle();
-  await t.click('grp-legs'); await t.click('eq-maschine');
-  assert(names().length > 0 && names().every(n => ['Beinpresse', 'Beinbeuger', 'Beinstrecker', 'Wadenheben'].includes(n)), 'group and equipment filter');
-  await t.click('pick-cat-leg-press'); await t.click('pick-cat-leg-curl');
-  await t.click('grp-legs'); await t.click('eq-all'); await t.click('grp-chest');
-  await t.click('pick-cat-bench-press');
-  eq(t.key('ex-add-selected').textContent, '3 Übungen hinzufügen', 'fixed button counts the selection');
-  await t.click('ex-add-selected'); await settle(120);
-  assert(!t.$('.pulse-sheet'), 'sheet closed');
-  const saves = t.commands.filter(c => c.type === 'EXERCISE_SAVE').map(c => c.payload.id);
-  eq(saves, ['cat-leg-press', 'cat-leg-curl', 'cat-bench-press'], 'picked suggestions stored once in the library');
-  const d = t.snap().movement.drafts[0];
-  eq(d.blocks.map(b => b.exercise.name), ['Beinpresse', 'Beinbeuger', 'Bankdrücken'], 'blocks in selection order');
-  eq(document.activeElement?.dataset.key, `blk-toggle-${d.blocks[0].id}`, 'focus on the first new exercise');
-  // second time: library exercise reused, no new EXERCISE_SAVE
-  await t.click('ses-add-ex'); await t.click('pick-cat-bench-press'); await t.click('ex-add-selected'); await settle(80);
-  eq(t.commands.filter(c => c.type === 'EXERCISE_SAVE').length, 3, 'no duplicate library entry');
+  await t.click('grp-beine');
+  eq(t.key('ex-review').textContent.replace(/\D/g, ''), '1', 'selection kept across search and filter');
+  await t.click('clear-group');
+  assert(t.key('pick-pulse:butterfly').checked, 'still selected');
+  await t.click('sheet-cancel');
+  assert(t.key('close-keep'), 'asks before losing a selection');
+  await t.click('close-keep');
+  assert(t.$('.pulse-sheet'), 'library stays open');
   t.unmount();
 });
 
-test('library favourites and recently used; own exercise keeps duplicate check', async () => {
-  const t = await setup();
-  await t.click('move-start'); await t.click('new-sp-gym'); await settle(40);
-  await t.click('ses-add-ex');
-  await t.click('fav-cat-squat');
-  eq(t.key('fav-cat-squat').getAttribute('aria-pressed'), 'true');
-  assert(t.$('.lib-h')?.textContent === 'Favoriten' && t.key('f-pick-cat-squat'), 'favourites section on top');
-  await t.click('grp-fav');
-  eq([...t.root.querySelectorAll('.ex-list strong')].map(x => x.textContent), ['Kniebeuge'], 'favourite filter');
-  await t.click('grp-all');
-  await t.click('ex-own');
-  await t.type('exercise.name', 'Kniebeuge'); await t.type('exercise.equipment', 'Langhantel');
-  await t.click('own-grp-legs');
-  await t.click('ex-create'); await settle(60);
-  const b = t.snap().movement.drafts[0].blocks[0];
-  eq([b.exercise.name, b.exercise.area, b.exercise.id === 'cat-squat'], ['Kniebeuge', 'Beine', false], 'own exercise created and added');
-  await t.click('ses-add-ex');
-  eq([...t.root.querySelectorAll('.ex-list strong')].filter(x => x.textContent === 'Kniebeuge').length, 1, 'own exercise replaces the suggestion, no duplicate');
-  await t.click('ex-own'); await t.type('exercise.name', 'kniebeuge'); await t.type('exercise.equipment', 'langhantel'); await t.click('ex-create'); await settle(40);
-  assert(t.key('use-existing'), 'duplicate name and equipment offers the existing exercise');
+test('T04 Eigene Übung: no result offers own exercise with the search term; favourites survive a restart', async () => {
+  const t = await setup({scenario: 'figma'});
+  await t.click('nav-move'); await t.click('compose');
+  await t.type('exercise.q', 'Hip Thrust Maschine'); await settle();
+  assert(t.key('lib-empty'), 'empty state');
+  await t.click('ex-own-empty');
+  eq(t.key('exercise.name').value, 'Hip Thrust Maschine', 'search term taken over');
+  await t.click('own-grp-beine');
+  await t.click('ex-create'); await settle(80);
+  eq(t.key('ex-review').textContent.replace(/\D/g, ''), '1', 'new exercise is selected');
+  const own = t.engine.search({query: 'Hip Thrust'}).items[0];
+  eq([own.name, own.source.provider], ['Hip Thrust Maschine', 'user']);
+  await t.click(`info-${own.id}`);
+  assert(/Eigene Übung/.test(t.text()) && /keine geprüfte Anleitung/.test(t.text()), 'own source, no invented instructions');
+  await t.click('detail-back');
+  await t.click('info-pulse:butterfly');
+  await t.click('detail-fav'); await settle(60);
+  eq(t.key('detail-fav').getAttribute('aria-pressed'), 'true');
+  const store = t.store;
+  t.unmount();
+  const {createMockEngine} = await import('./mock-engine.js');
+  const again = createMockEngine({store});
+  assert(again.favorites().includes('pulse:butterfly'), 'favourite stored, a new engine sees it');
+  again.dispose();
+});
+
+test('T05 Schneller Satz: tap "Letztes Mal", check, Kopieren, + Satz; warm-up and delete with undo via the set number', async () => {
+  const t = await setup({scenario: 'training'});
+  await startTemplate(t);
+  let ids = sets(t);
+  await t.click(`last-${ids[0]}`);
+  eq([t.key(`set-${ids[0]}-kg`).value, t.key(`set-${ids[0]}-reps`).value], ['35', '12'], 'values copied');
+  eq(t.key(`done-${ids[0]}`).getAttribute('aria-pressed'), 'false', 'copy never checks');
+  await t.click(`done-${ids[0]}`); await settle(60);
+  eq(t.key(`done-${ids[0]}`).getAttribute('aria-pressed'), 'true');
+  assert(!t.$('[data-rest-end]'), 'rest timer is off by default');
+  await t.click(`copy-set-${draft(t).blocks[0].id}`);
+  eq(t.key(`set-${ids[1]}-kg`).value, '35', 'Kopieren fills the next open set');
+  eq(t.key(`done-${ids[1]}`).getAttribute('aria-pressed'), 'false');
+  await t.click(`add-set-${draft(t).blocks[0].id}`); await settle(60);
+  eq(sets(t).length, 4, '+ Satz');
+  ids = sets(t);
+  await t.click(`set-menu-${ids[3]}`);
+  await t.click(`kind-${ids[3]}`); await settle(60);
+  eq(t.key(`set-menu-${ids[3]}`).textContent, 'W', 'warm-up marked');
+  await t.click(`set-menu-${ids[3]}`);
+  await t.click(`del-set-${ids[3]}`); await settle(60);
+  eq(sets(t).length, 3, 'deleted');
+  await t.click('toast-action'); await settle(60);
+  eq(sets(t).length, 4, 'undo restores the set');
+  assert(!t.key('focus-continue'), 'no automatic switch while sets are open');
   t.unmount();
 });
 
-test('active training: collapse, three-dot menu with rest time and order, rest timer after a work set only', async () => {
-  const t = await setup();
-  await t.click('move-start'); await t.click('new-sp-gym'); await settle(40);
-  await t.click('ses-add-ex'); await t.click('pick-cat-bench-press'); await t.click('pick-cat-butterfly'); await t.click('ex-add-selected'); await settle(100);
-  const [b1, b2] = t.snap().movement.drafts[0].blocks;
-  // collapse
-  await t.click(`blk-toggle-${b1.id}`);
-  eq(t.key(`blk-toggle-${b1.id}`).getAttribute('aria-expanded'), 'false');
-  assert(!t.key(`add-set-${b1.id}`), 'sets hidden when collapsed');
-  await t.click(`blk-toggle-${b1.id}`);
-  // menu: rest 60 s, move down
-  await t.click(`blk-menu-${b1.id}`);
-  assert(t.$('.pulse-sheet [role]') || t.$('.pulse-sheet'), 'menu opens');
-  await t.click('rest-60'); await settle(60);
-  eq(t.snap().movement.drafts[0].blocks[0].pause, 60, 'pause stored on the block');
-  await t.click(`blk-down-${b1.id}`); await settle(60);
-  eq(t.snap().movement.drafts[0].blocks.map(b => b.id), [b2.id, b1.id], 'order changed');
-  eq(document.activeElement?.dataset.key, `blk-menu-${b1.id}`, 'focus back on the moved exercise menu');
-  // warm-up set: no timer
-  const set = t.root.querySelector(`[data-key^="kind-"]`).dataset.key.slice(5);
-  const s2 = t.snap().movement.drafts[0].blocks[0].sets[0].id; // Butterfly is first now
-  await t.click(`kind-${s2}`);
-  await t.type(`set-${s2}-kg`, '20'); await t.type(`set-${s2}-reps`, '12'); await t.click(`done-${s2}`); await settle(40);
-  assert(!t.$('.rest-bar'), 'no rest timer after a warm-up set');
-  await t.click(`add-set-${b2.id}`); await settle(40);
-  const s3 = t.snap().movement.drafts[0].blocks[0].sets[1];
-  eq([s3.kg, s3.reps, s3.done], ['20', 12, false], 'new set copies the last values, unchecked');
-  await t.click(`done-${s3.id}`); await settle(40);
-  assert(t.$('.rest-bar') && /1:30/.test(t.$('.rest-bar').innerText), 'default rest timer for Butterfly');
-  await t.click('rest-plus'); assert(/1:4[45]/.test(t.$('.rest-bar').innerText), '+15 s');
-  await t.click('rest-skip');
-  assert(!t.$('.rest-bar'), 'skip ends the rest');
-  // automatic timer can be switched off
-  await t.click('ses-menu'); await t.click('rest-auto'); await t.click('sheet-cancel');
-  await t.click(`add-set-${b2.id}`); await settle(40);
-  const s4 = t.snap().movement.drafts[0].blocks[0].sets[2];
-  await t.click(`done-${s4.id}`); await settle(40);
-  assert(!t.$('.rest-bar'), 'no timer when switched off');
-  assert(set, 'set rows present');
+test('T06 Gerät besetzt: one done set stays, two open sets move empty to Kabelzug-Flys, template unchanged', async () => {
+  const t = await setup({scenario: 'training'});
+  await startTemplate(t);
+  const ids = sets(t);
+  await t.click(`last-${ids[0]}`); await t.click(`done-${ids[0]}`); await settle(80);
+  await t.click('focus-swap');
+  const sheet = () => t.$('.pulse-sheet').innerText;
+  assert(t.key('swap-later-' + draft(t).blocks[0].id) && t.key('swap-skip-' + draft(t).blocks[0].id), 'Später and Überspringen are separate');
+  assert(/Brust · horizontale Armführung · Kabelzug/.test(sheet()), 'reason shown');
+  assert(/Weitere Brustübungen/.test(sheet()), 'muscle-only matches labelled');
+  await t.click('swap-pick-pulse:cable-fly');
+  assert(/Dein erster Satz bleibt bei Butterfly/.test(sheet()) && /2 offenen Sätze wechseln zu Kabelzug-Flys/.test(sheet()), 'consequence explained');
+  await t.click('swap-confirm');
+  await until(() => !t.$('.pulse-sheet'), 2000, 'swap done');
+  const d = draft(t);
+  const fly = d.blocks.find(b => b.exerciseId === 'pulse:butterfly'), cable = d.blocks.find(b => b.exerciseId === 'pulse:cable-fly');
+  eq(fly.sets.map(s => [s.done, s.kg, s.reps]), [[true, '35', 12]], 'confirmed set stays');
+  eq(cable.sets.length, 2, 'two open sets moved');
+  assert(cable.sets.every(s => !s.done && s.kg == null && s.reps == null), 'empty inputs, no foreign weights');
+  eq(t.key('focus-title').textContent, 'Kabelzug-Flys', 'focus on the replacement');
+  assert(!t.$('[data-key^="last-"]'), 'own (empty) history for the replacement');
+  eq(t.snap().movement.templates.filter(x => x.id === 'tpl-chest').length, 1, 'template unchanged');
   t.unmount();
 });
 
-test('finish: summary sheet, Pip celebration with XP from the store, reduced motion shows only a message', async () => {
-  for (const reduce of [false, true]) {
-    const t = await setup({scenario: 'empty'});
-    await t.click('sport-sport-gym'); await t.click('setup-save'); await settle(60);
-    if (reduce) { t.store._control.patch(st => { st.profile.reduceMotion = true; }); await settle(); }
-    await t.click('move-start'); await t.click('new-sport-gym'); await settle(40);
-    await t.type('ses-title', 'Beine');
-    await t.click('ses-add-ex'); await t.click('pick-cat-squat'); await t.click('ex-add-selected'); await settle(100);
-    const set = firstSet(t);
-    await t.type(`set-${set}-kg`, '60'); await t.type(`set-${set}-reps`, '8'); await t.click(`done-${set}`); await settle(40);
-    await t.click('ses-finish');
-    assert(/1\/1/.test(t.$('.pulse-sheet').innerText) && /480/.test(t.$('.pulse-sheet').innerText), 'summary shows sets and volume');
-    const before = t.snap().xp;
-    await t.type('ses-minutes', '35');
-    await t.click('ses-finish-confirm'); await settle(80);
-    const gained = t.snap().xp - before;
-    if (!reduce) {
-      const c = t.$('.pulse-celebrate.long');
-      assert(c && /Training geschafft!/.test(c.innerText), 'celebration overlay with Pip');
-      assert(c.querySelector('.pip'), 'Pip shown');
-      if (gained > 0) assert(c.innerText.includes(`+${gained} XP`), 'XP comes from the store answer');
-      assert(/35/.test(c.innerText), 'session facts');
-    } else {
-      assert(!t.$('.pulse-celebrate'), 'no overlay with reduced motion');
-      assert(/Training gespeichert/.test(t.$('.pulse-toast').innerText), 'static message');
-    }
-    eq(t.snap().day.entries.filter(e => e.kind === 'training').length, 1);
-    t.unmount();
+test('T06b swap with values typed in open sets asks first and keeps them until confirmed (OPEN_VALUES)', async () => {
+  const t = await setup({scenario: 'training'});
+  await startTemplate(t);
+  const ids = sets(t);
+  await t.type(`set-${ids[1]}-kg`, '40');
+  await t.click('focus-swap');
+  await t.click('swap-pick-pulse:cable-fly');
+  await t.click('swap-confirm'); await settle(80);
+  assert(/stehen schon Werte/.test(t.$('.pulse-sheet').innerText), 'asks before discarding typed values');
+  eq(t.key(`set-${ids[1]}-kg`).value, '40', 'nothing discarded yet');
+  eq(t.commands.filter(c => c.type === 'SESSION_REPLACE_OPEN').length, 0, 'no swap command before confirmation');
+  await t.click('swap-confirm');
+  await until(() => !t.$('.pulse-sheet'), 2000, 'swap done');
+  const cmd = t.commands.find(c => c.type === 'SESSION_REPLACE_OPEN');
+  eq(cmd.payload.confirmDiscardValues, true, 'explicit confirmation sent');
+  eq(draft(t).blocks.map(x => [x.exerciseId, x.sets.length]).slice(0, 2), [['pulse:cable-fly', 3], ['pulse:bench-barbell', 3]], 'no confirmed set: block replaced in place');
+  assert(draft(t).blocks[0].sets.every(x => x.kg == null), 'typed value not carried over');
+  t.unmount();
+});
+
+test('T07 Timer: off by default, chosen duration starts after a confirmed set, +15 s and skip, rebuilt from the end time', async () => {
+  const t = await setup({scenario: 'training'});
+  await startTemplate(t);
+  const b = draft(t).blocks[0];
+  await t.click('ses-toggle-view');
+  await t.click(`blk-menu-${b.id}`);
+  await t.click('rest-90'); await settle(60);
+  await t.click('sheet-cancel');
+  await t.click(`ov-open-${b.id}`);
+  const ids = sets(t);
+  await t.click(`last-${ids[0]}`);
+  await t.click(`done-${ids[0]}`);
+  await until(() => t.$('[data-rest-end]'), 2000, 'timer');
+  const end = t.$('[data-rest-end]').dataset.restEnd;
+  eq(end, draft(t).restTimer.endsAt, 'shown from the stored end time');
+  await t.click('rest-plus'); await settle(80);
+  assert(Date.parse(t.$('[data-rest-end]').dataset.restEnd) > Date.parse(end) + 10000, '+15 s');
+  await t.click('rest-skip'); await settle(80);
+  assert(!t.$('[data-rest-end]') && !draft(t).restTimer, 'skipped');
+  eq(t.key(`done-${ids[1]}`).getAttribute('aria-pressed'), 'false', 'timer never checks a set');
+  t.unmount();
+});
+
+test('T08 Unterbrechung: values survive minimise, "Training fortsetzen" returns to the same exercise; conflicts are resolved visibly', async () => {
+  const t = await setup({scenario: 'training'});
+  await startTemplate(t);
+  await t.click('focus-next');
+  const ids = sets(t);
+  await t.type(`set-${ids[0]}-kg`, '62,5');
+  await t.click('ses-minimize');
+  await until(() => t.key('resume-bar'), 2000, 'resume bar');
+  eq(draft(t).blocks[1].sets[0].kg, '62.5', 'flushDraft before leaving');
+  assert(!t.key('nav-move')?.closest('.ses-bar'), 'main navigation is back');
+  await t.click('resume-bar');
+  eq(t.key('focus-title').textContent, 'Bankdrücken', 'same exercise');
+  eq(t.key(`set-${ids[0]}-kg`).value, '62,5');
+  t.store._control.failNext('CONFLICT');
+  await t.type(`set-${ids[0]}-reps`, '8');
+  await until(() => t.key('conflict-panel'), 3000, 'conflict panel');
+  eq(t.key(`set-${ids[0]}-reps`).value, '8', 'form never cleared');
+  await t.click('conflict-mine'); await settle(120);
+  assert(!t.key('conflict-panel'), 'resolved');
+  eq(draft(t).blocks[1].sets[0].reps, 8, 'my value saved');
+  t.unmount();
+});
+
+test('T09 Woche: review and proposal are separate, physio and games start deselected, nothing active without confirmation', async () => {
+  const t = await setup({scenario: 'training'});
+  await t.click('nav-move');
+  assert(/Wochenrückblick/.test(t.root.textContent) && /Wochenvorschlag/.test(t.root.textContent), 'both cards');
+  eq(t.engine.weekPlan().plan, null, 'no plan yet');
+  await t.click('proposal-open');
+  await until(() => t.key('wp-confirm'), 2000, 'proposal built');
+  const p = t.engine.weekProposal().proposal;
+  const physio = p.items.find(i => i.physio), game = p.items.find(i => i.title === 'Fußball');
+  assert(physio && !t.key(`wp-selected-${physio.id}`).checked, 'physio deselected');
+  assert(game, 'football item');
+  eq(t.engine.weekPlan().plan, null, 'building activates nothing');
+  await t.click(`wp-selected-${physio.id}`);
+  await t.click('wp-confirm'); await settle(60);
+  assert(/Physio-Einheit ausdrücklich freigeben/.test(t.$('.pulse-sheet').innerText), 'physio needs its own approval');
+  await t.click(`wp-physioApproved-${physio.id}`);
+  await t.click('wp-confirm'); await settle(120);
+  assert(t.engine.weekPlan().plan, 'plan active after confirmation');
+  assert(t.key('nav-move'), 'back on the page');
+  assert(/Heute geplant/.test(t.text()), 'today shows the planned unit');
+  t.unmount();
+});
+
+test('T10 Physio: only own exercises, no automatic swap suggestions', async () => {
+  const t = await setup({scenario: 'training'});
+  await t.click('nav-move');
+  await t.click('new-physio');
+  assert(/Eigene Übungen/.test(t.$('.pulse-sheet').innerText), 'physio library');
+  assert(!t.key('pick-pulse:butterfly'), 'no catalog exercises');
+  await t.click('ex-own-empty');
+  await t.type('exercise.name', 'Kniestrecken');
+  await t.click('ex-create'); await settle(80);
+  await t.click('ex-add-selected');
+  await until(() => t.key('focus-title'), 2000, 'physio session');
+  eq(draft(t).physio, true);
+  await t.click('focus-swap');
+  assert(/keine automatischen Tauschvorschläge/.test(t.$('.pulse-sheet').innerText), 'no suggestions');
+  assert(!t.$('[data-key^="swap-pick-"]') && !t.key('swap-confirm'), 'nothing to pick');
+  t.unmount();
+});
+
+test('T11 Zugang: labelled controls, keyboard chips, body view with text alternative, reduced motion', async () => {
+  const t = await setup({scenario: 'training'});
+  await t.click('nav-move'); await t.click('new-sp-gym');
+  const chip = t.key('quick-all');
+  chip.focus();
+  await t.keydown(chip, 'ArrowRight');
+  assert(document.activeElement !== chip && document.activeElement.classList.contains('chip'), 'arrow keys move between chips');
+  await t.click('ex-muscles');
+  assert(t.$('svg.body-map[role=img][aria-label*="Vorderseite"]') && t.$('svg.body-map[aria-label*="Rückseite"]'), 'front and back labelled');
+  assert(t.$('[role=group][aria-label="Muskelgruppe als Liste"] button'), 'text alternative as buttons');
+  await t.click('m-brust');
+  eq(t.key('m-brust').getAttribute('aria-pressed'), 'true');
+  await t.click('muscles-apply');
+  await t.click('sheet-cancel'); await settle();
+  await t.click('repeat-last');
+  await until(() => t.key('focus-title'), 2000, 'focus');
+  for (const el of t.root.querySelectorAll('button, input, select')) {
+    const name = el.getAttribute('aria-label') || el.textContent.trim() || el.labels?.[0]?.textContent.trim() || el.getAttribute('placeholder');
+    assert(name, `unnamed control ${el.outerHTML.slice(0, 80)}`);
   }
+  assert(t.$('[role=table] [role=columnheader]'), 'set table has column headers');
+  t.store._control.patch(st => { st.profile.reduceMotion = true; }); await settle();
+  assert(t.root.classList.contains('rm'), 'reduced motion class');
+  t.unmount();
 });
 
-test('redesign: icon navigation with Training, water and protein side by side, storage choice in the profile', async () => {
-  const t = await setup();
-  const nav = [...t.root.querySelectorAll('.pulse-nav button')];
-  eq(nav.map(b => b.dataset.key), ['nav-today', 'nav-move', 'nav-week', 'nav-shelf', 'nav-profile']);
-  assert(nav.every(b => b.querySelector('svg') && b.textContent.trim()), 'each item has icon and label');
-  const w = t.key('plus-water').closest('.card').getBoundingClientRect(), p = t.key('plus-protein').closest('.card').getBoundingClientRect();
-  assert(Math.abs(w.top - p.top) < 1 && p.left > w.right - 1, 'water and protein side by side');
-  assert(/Nur auf diesem Gerät/.test(t.text()), 'contract: local mode stays labelled');
-  await t.click('nav-profile');
-  eq(t.key('mode-local').getAttribute('aria-current'), 'true', 'current storage marked');
-  assert(/mode=supabase/.test(t.key('mode-supabase').getAttribute('href')), 'switch to Supabase via reload');
+test('T12 Abschluss: open sets named, double tap finishes once, XP only after success, retry reuses the command id', async () => {
+  const t = await setup({scenario: 'training'});
+  await startTemplate(t);
+  const ids = sets(t);
+  await t.click(`last-${ids[0]}`); await t.click(`done-${ids[0]}`); await settle(60);
+  await t.click('ses-finish');
+  assert(/Noch offen: 8 Sätze/.test(t.$('.pulse-sheet').innerText), 'open sets counted');
+  assert(/Butterfly · 2/.test(t.$('.pulse-sheet').innerText), 'named per exercise');
+  eq(t.key('ses-finish-confirm').textContent, 'Nur erledigte Sätze speichern');
+  assert(t.key('sheet-cancel').textContent === 'Weitertrainieren');
+  await t.type('ses-minutes', '45');
+  t.store._control.failNext('NETWORK');
+  await t.click('ses-finish-confirm'); await settle(120);
+  assert(t.$('.pulse-sheet .err'), 'error shown');
+  assert(!/XP/.test(t.$('.pulse-toast')?.innerText ?? ''), 'no XP before success');
+  const first = t.commands.filter(c => c.type === 'SESSION_FINISH').map(c => c.id);
+  t.key('ses-finish-confirm').click(); t.key('ses-finish-confirm')?.click();
+  await until(() => t.snap().day.entries.some(e => e.kind === 'training'), 3000, 'finished');
+  await settle(120);
+  const finishes = t.commands.filter(c => c.type === 'SESSION_FINISH');
+  eq(new Set(finishes.map(c => c.id)).size, 1, 'one command id across retry and double tap');
+  eq(finishes[0].id, first[0], 'retry reuses the id');
+  eq(t.snap().day.entries.filter(e => e.kind === 'training').length, 1, 'stored once');
+  const e = t.snap().day.entries.find(x => x.kind === 'training');
+  eq([e.amount, e.details.blocks[0].sets.length], [45, 1], 'only confirmed sets');
+  t.unmount();
+});
+
+// physio session with pain before/after through the engine
+test('physio session: own exercise, pain before/after, physio template only on request', async () => {
+  const t = await setup({scenario: 'figma'});
+  await t.click('nav-move'); await t.click('new-physio');
+  await t.click('ex-own-empty');
+  await t.type('exercise.name', 'Wadenheben');
+  await t.type('exercise.metric', 'reps');
+  await t.click('ex-create'); await settle(80);
+  await t.click('ex-add-selected');
+  await until(() => t.key('focus-title'), 2000, 'physio session');
+  await t.click('ses-toggle-view');
+  await t.type('pain-leftBefore', '3');
+  await t.click(`ov-open-${draft(t).blocks[0].id}`);
+  const [set] = sets(t);
+  await t.type(`set-${set}-reps`, '15'); await t.click(`done-${set}`); await settle(60);
+  await t.click('ses-finish');
+  await t.type('pain-leftAfter', '1');
+  await t.type('ses-minutes', '12');
+  await t.click('ses-template');
+  await t.click('ses-finish-confirm');
+  await until(() => t.snap().day.entries.some(x => x.kind === 'physio' && x.details), 3000, 'physio saved');
+  const e = t.snap().day.entries.find(x => x.kind === 'physio' && x.details);
+  eq([e.amount, e.details.pain.leftBefore, e.details.pain.leftAfter, e.details.pain.rightBefore], [12, 3, 1, null]);
+  assert(t.snap().movement.templates.some(x => x.physio), 'physio template saved on request');
+  t.unmount();
+});
+
+test('football and running: quick log with duration, match type and optional distance', async () => {
+  const t = await setup({scenario: 'training'});
+  await t.click('nav-move'); await t.click('new-sp-fb');
+  await t.click('fb-Spiel');
+  await t.click('sheet-save'); await settle(80);
+  await t.click('new-sp-run');
+  await t.type('sportQuick.minutes', '32');
+  await t.type('sportQuick.km', '5,2');
+  await t.click('sheet-save'); await settle(80);
+  const notes = t.snap().day.entries.filter(x => x.kind === 'sport').map(x => [x.amount, x.note]);
+  eq(notes, [[90, 'Fußball · Spiel'], [32, 'Laufen · 5,2 km']]);
+  eq(t.snap().movement.drafts.length, 0, 'no draft for quick sports');
+  t.unmount();
+});
+
+test('navigation: Training only when sport or physio is active; the session bar replaces the main navigation', async () => {
+  const a = await setup({scenario: 'empty'});
+  await a.click('setup-later');
+  assert(!a.key('nav-move'), 'no Training tab without sport or physio');
+  a.unmount();
+  const t = await setup({scenario: 'training'});
+  await startTemplate(t);
+  assert(!t.$('.pulse-nav') && t.$('.ses-bar'), 'session bar instead of navigation');
   t.unmount();
 });
 
@@ -718,31 +842,13 @@ test('P08/A08 physio only: pain 0 and empty stay distinct, 11 rejected; hiding p
   t.unmount();
 });
 
-test('physio session with own exercise sequence and pain before/after', async () => {
-  const t = await setup();
-  await t.click('move-start'); await t.click('new-physio'); await settle(40);
-  await t.type('pain-leftBefore', '3');
-  await ownExercise(t, 'Wadenheben');
-  const set = firstSet(t);
-  await t.type(`set-${set}-reps`, '15'); await t.click(`done-${set}`); await settle(40);
-  await t.type('pain-leftAfter', '1');
-  await t.click('ses-finish');
-  await t.type('ses-minutes', '12');
-  await t.click('ses-template');
-  await t.click('ses-finish-confirm'); await settle(150);
-  const e = t.snap().day.entries.find(x => x.kind === 'physio' && x.details);
-  eq([e.amount, e.details.pain.leftBefore, e.details.pain.leftAfter, e.details.pain.rightBefore], [12, 3, 1, null]);
-  assert(t.snap().movement.templates.some(x => x.physio), 'physio template saved');
-  t.unmount();
-});
-
 test('A07 rest day then unit: explicit confirmation lifts the pause, never silently', async () => {
   const t = await setup({scenario: 'empty'});
   await t.click('sport-sport-gym'); await t.click('physio-toggle'); await t.click('setup-save'); await settle(60);
   await t.click('nav-move');
   await t.click('rest-on'); await settle(30);
   eq(t.snap().day.rest, true);
-  assert(/Ruhetag aktiv/.test(t.text()));
+  assert(/Pause aktiv/.test(t.text()));
   await t.click('nav-today');
   assert(/Heute Pause/.test(t.text()), 'today card shows the pause');
   await t.click('move-physio');

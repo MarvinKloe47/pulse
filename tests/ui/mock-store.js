@@ -25,7 +25,8 @@ export function emptyState() {
     profile: {name: '', reduceMotion: false},
     plan: {waterMl: null, proteinG: null, active: ['water', 'protein'], slots: [], routines: []},
     products: [],
-    movement: {settings: null, exercises: [], templates: [], drafts: [], occurrences: [], proposal: null, series: []},
+    movement: {settings: null, exercises: [], templates: [], drafts: [], occurrences: [], proposal: null, series: [],
+      favorites: [], weekProposal: null, weekPlan: null},
     days: {}
   };
 }
@@ -64,7 +65,38 @@ export function seed(name, today) {
     {id: 'e-p1', kind: 'protein', amount: 85, time: '13:00', note: ''},
     {id: 'e-m1', kind: 'physio', amount: 15, time: '14:00', note: 'Übungen', physio: null}
   ], rest: false, checked: [], intakes: []};
+  if (name === 'training') seedTraining(s, today);
   return s;
+}
+
+/** Test data only (never shipped): a chest history for T06, one template and seven documented days for the week proposal. */
+function seedTraining(s, today) {
+  const day = n => { const [y, m, d] = today.split('-').map(Number); const t = new Date(y, m - 1, d - n, 12); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+  s.movement.settings = {sports: [{id: 'sp-gym', name: 'Fitnessstudio', kind: 'gym'}, {id: 'sp-fb', name: 'Fußball', kind: 'football'}, {id: 'sp-run', name: 'Laufen', kind: 'endurance'}],
+    physioEnabled: true, mode: 'diary'};
+  const ex = (id, name, equipment, muscleGroup, metric = 'kgReps') => ({id, name, equipment, muscleGroup, area: muscleGroup, metric});
+  const fly = ex('pulse:butterfly', 'Butterfly', 'Maschine', 'Brust'), bench = ex('pulse:bench-barbell', 'Bankdrücken', 'Langhantel', 'Brust'),
+    press = ex('pulse:overhead-press', 'Schulterdrücken', 'Kurzhanteln', 'Schultern');
+  const set = (kg, reps, i, kind = 'work') => ({id: `x-${i}`, kind, done: true, kg: String(kg), reps, seconds: null, metres: null});
+  const session = (id, date, title, blocks, minutes) => ({id, kind: 'training', amount: minutes, time: '18:00', note: title,
+    details: {id, date, title, sportId: 'sp-gym', physio: false, type: 'workout', startedAt: `${date}T17:00:00.000Z`, minutes, note: '', pain: null, templateRef: null, occurrenceId: null,
+      blocks: blocks.map(([e, sets], bi) => ({id: `${id}-b${bi}`, exerciseId: e.id, exercise: e, side: null, sets: sets.map((x, si) => ({...x, id: `${id}-b${bi}-s${si}`}))}))}});
+  delete s.days[today];
+  s.days[today] = blankDay();
+  const plan = [[7, 'Brust & Schulter'], [6, null], [5, 'Fußball'], [4, 'Brust & Schulter'], [3, 'rest'], [2, 'Laufen'], [1, 'Brust & Schulter']];
+  for (const [n, what] of plan) {
+    const d = day(n); s.days[d] = blankDay();
+    if (what === 'rest') s.days[d].rest = true;
+    else if (what === 'Fußball') s.days[d].entries.push({id: `fb-${n}`, kind: 'sport', amount: 90, time: '19:00', note: 'Fußball · Training', details: {id: `fb-${n}`, title: 'Fußball', sportId: 'sp-fb', physio: false, type: 'practice', blocks: []}});
+    else if (what === 'Laufen') s.days[d].entries.push({id: `run-${n}`, kind: 'sport', amount: 35, time: '07:00', note: 'Laufen · 5,2 km', details: {id: `run-${n}`, title: 'Laufen', sportId: 'sp-run', physio: false, type: 'individual', blocks: []}});
+    else if (what) s.days[d].entries.push(session(`ses-${n}`, d, what, [
+      [fly, [set(30, 12, 0, 'warmup'), set(35, 12, 1), set(35, 10, 2), set(35, 9, 3)]],
+      [bench, [set(60, 8, 0), set(60, 8, 1), set(60, 7, 2)]],
+      [press, [set(16, 10, 0), set(16, 9, 1)]]], 58));
+    else s.days[d].entries.push({id: `ph-${n}`, kind: 'physio', amount: 20, time: '08:00', note: 'Knie', physio: {sets: 3, reps: 12, leftBefore: 3, rightBefore: null, leftAfter: 2, rightAfter: null}});
+  }
+  s.movement.templates.push({id: 'tpl-chest', version: 1, title: 'Brust & Schulter', sportId: 'sp-gym', physio: false,
+    blocks: [{exerciseId: fly.id, exercise: fly, side: null, sets: 3}, {exerciseId: bench.id, exercise: bench, side: null, sets: 3}, {exerciseId: press.id, exercise: press, side: null, sets: 3}]});
 }
 
 function blankDay() { return {entries: [], rest: false, checked: [], intakes: []}; }
@@ -156,6 +188,11 @@ export function createMockStore(opts = {}) {
       quests: quests(iso),
       xp, level: 1 + Math.floor(xp / 500), levelXP: xp % 500, streak: streak(), badges: []
     });
+  }
+
+  /** Days with a finished unit or a deliberate rest day (week proposal rule of the engine contract). */
+  function recordedDates() {
+    return Object.keys(st.days).filter(d => d <= today && (st.days[d].rest || st.days[d].entries.some(e => ['training', 'sport', 'physio'].includes(e.kind)))).sort();
   }
 
   // ---- commands ----
@@ -274,6 +311,73 @@ export function createMockStore(opts = {}) {
         }
         return null;
       }
+      // ---- engine commands (exercise-api.md), simplified for the UI test double ----
+      case 'EXERCISE_FAVORITE':
+        if (typeof p.exerciseId !== 'string' || typeof p.favorite !== 'boolean') return 'INVALID';
+        st.movement.favorites = st.movement.favorites.filter(x => x !== p.exerciseId);
+        if (p.favorite) st.movement.favorites.push(p.exerciseId);
+        return null;
+      case 'SESSION_ADD_EXERCISES': {
+        const s = st.movement.drafts.find(x => x.id === p.sessionId);
+        if (!s || !Array.isArray(p.exercises) || !p.exercises.length) return 'INVALID';
+        p.exercises.forEach((e, i) => {
+          const at = st.movement.exercises.findIndex(x => x.id === e.id);
+          if (at < 0) st.movement.exercises.push(clone(e)); else st.movement.exercises[at] = clone(e);
+          s.blocks.push({id: p.blockIds[i], exerciseId: e.id, exercise: clone(e), side: null, equipmentConfig: e.equipment,
+            sets: [{id: p.blockIds[i] + '-set', kind: 'work', done: false, kg: null, reps: null, seconds: null, metres: null}]});
+        });
+        return null;
+      }
+      case 'REST_TIMER': {
+        const s = st.movement.drafts.find(x => x.id === p.sessionId); if (!s) return 'INVALID';
+        if (p.seconds === null) s.restTimer = null;
+        else { if (!isInt(p.seconds, 3600)) return 'INVALID'; const t = now(); s.restTimer = {id: cmd.id, seconds: p.seconds, startedAt: t.toISOString(), endsAt: new Date(t.getTime() + p.seconds * 1000).toISOString()}; }
+        return null;
+      }
+      // Proposed by START.md (replaceOpenSets); the real command name is Codex's decision.
+      case 'SESSION_REPLACE_OPEN': {
+        const s = st.movement.drafts.find(x => x.id === p.sessionId);
+        const bi = s?.blocks.findIndex(b => b.id === p.blockId) ?? -1;
+        if (bi < 0 || !p.exercise) return 'INVALID';
+        const b = s.blocks[bi], open = b.sets.filter(x => !x.done);
+        if (!open.length) return 'INVALID';
+        if (!p.confirmDiscardValues && open.some(x => ['kg', 'reps', 'seconds', 'metres'].some(k => x[k] != null))) return 'CONFLICT';
+        const at = st.movement.exercises.findIndex(x => x.id === p.exercise.id);
+        if (at < 0) st.movement.exercises.push(clone(p.exercise));
+        const nb = {id: p.newBlockId, exerciseId: p.exercise.id, exercise: clone(p.exercise), side: b.side ?? null, equipmentConfig: p.exercise.equipment,
+          ...(b.pause != null ? {pause: b.pause} : {}),
+          sets: open.map((x, i) => ({id: `${p.newBlockId}-s${i}`, kind: x.kind, done: false, kg: null, reps: null, seconds: null, metres: null}))};
+        b.sets = b.sets.filter(x => x.done);
+        // like dist/core/exercise-commands.js: confirmed sets stay in the original block and the new block follows; nothing confirmed → replaced
+        if (b.sets.length) s.blocks.splice(bi + 1, 0, nb); else s.blocks.splice(bi, 1, nb);
+        return null;
+      }
+      case 'WEEK_PROPOSAL_BUILD': {
+        const dates = recordedDates(); if (dates.length < 7) return 'INVALID';
+        const items = [];
+        for (const date of dates.slice(-7)) {
+          const day = st.days[date], wd = weekday(date);
+          if (day.rest) items.push({id: `${p.proposalId}-r-${date}`, sourceDate: date, sourceId: null, weekday: wd, title: 'Ruhetag', kind: 'rest', sportId: null, physio: false, selected: true, physioApproved: false, blocks: [], time: null});
+          for (const e of day.entries.filter(x => ['training', 'sport', 'physio'].includes(x.kind))) {
+            const physio = e.kind === 'physio';
+            items.push({id: `${p.proposalId}-${items.length}`, sourceDate: date, sourceId: e.id, weekday: wd, title: e.details?.title || e.note || 'Einheit', kind: 'session',
+              sportId: physio ? null : e.details?.sportId ?? st.movement.settings?.sports[0]?.id ?? null, physio, selected: !physio && e.details?.type !== 'match',
+              physioApproved: false, time: e.time ?? null, blocks: (e.details?.blocks ?? []).map(({sets, ...b}) => ({...clone(b), setCount: Math.max(1, sets.length)}))});
+          }
+        }
+        st.movement.weekProposal = {id: p.proposalId, sourceDates: dates.slice(-7), items, createdAt: now().toISOString()};
+        return null;
+      }
+      case 'WEEK_PLAN_ACTIVATE': {
+        const wp = st.movement.weekProposal;
+        if (!wp || wp.id !== p.proposalId) return 'CONFLICT';
+        const items = (p.items ?? []).filter(i => i.selected);
+        if (!items.length || p.effectiveFrom < today) return 'INVALID';
+        if (items.some(i => i.physio && !i.physioApproved)) return 'INVALID';
+        if (st.movement.weekPlan && !p.replaceConfirmed) return 'CONFLICT';
+        st.movement.weekPlan = {id: p.planId, sourceProposalId: p.proposalId, effectiveFrom: p.effectiveFrom, validUntil: null, items: clone(items), createdAt: now().toISOString()};
+        return null;
+      }
       case 'RESET':
         if (p.confirm !== true) return 'INVALID';
         Object.assign(st, emptyState(), {revision: st.revision}); return null;
@@ -295,7 +399,7 @@ export function createMockStore(opts = {}) {
     } catch { return null; }
   }
 
-  const UNDOABLE = new Set(['ADD', 'EDIT', 'DELETE', 'CHECK', 'REST', 'INTAKE', 'STOCK']);
+  const UNDOABLE = new Set(['ADD', 'EDIT', 'DELETE', 'CHECK', 'REST', 'INTAKE', 'STOCK', 'SESSION_REPLACE_OPEN']);
 
   async function dispatch(cmd) {
     if (!st) return fail('AUTH');
@@ -308,7 +412,7 @@ export function createMockStore(opts = {}) {
     if (forced) { status.phase = 'ready'; notify(); return fail(forced); }
     if (processed.has(key)) { status.phase = 'ready'; notify(); return {...processed.get(key), xpDelta: 0}; }
     if (cmd.revision !== st.revision) { status.phase = 'conflict'; notify(); return fail('CONFLICT'); }
-    if (cmd.date > today && !['PLAN', 'MOVEMENT_SETTINGS', 'PRODUCT_SAVE', 'STOCK', 'EXERCISE_SAVE', 'TEMPLATE_SAVE'].includes(cmd.type)) {
+    if (cmd.date > today && !['PLAN', 'MOVEMENT_SETTINGS', 'PRODUCT_SAVE', 'STOCK', 'EXERCISE_SAVE', 'TEMPLATE_SAVE', 'EXERCISE_FAVORITE'].includes(cmd.type)) {
       status.phase = 'ready'; notify(); return fail('FUTURE');
     }
     const before = clone(st), xpBefore = totalXp();
@@ -389,7 +493,9 @@ export function createMockStore(opts = {}) {
       state: () => clone(st),
       /** Direct edit of the active account state for test setup only. */
       patch: fn => { fn(st); notify(); },
-      seedHistory: (iso, day) => { st.days[iso] = {...blankDay(), ...clone(day)}; notify(); }
+      seedHistory: (iso, day) => { st.days[iso] = {...blankDay(), ...clone(day)}; notify(); },
+      recordedDates: () => recordedDates(),
+      raw: () => st
     }
   };
   return store;

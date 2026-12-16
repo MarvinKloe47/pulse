@@ -1,125 +1,126 @@
-// Screenshots of the training redesign at 320, 390 and 430 px (iPhone-like, mock store, fictitious data).
-// Usage: node tests/ui/screenshots.mjs        → tests/ui/screenshots/<width>/NN-name.png
-// Needs the project's dev dependency Playwright (npm install) and its Chromium.
+// Screenshots of Training V2 at 320, 390 and 430 px (iPhone-like viewport, mock store and mock engine, test data only).
+// Usage: node tests/ui/screenshots.mjs [port]   → tests/ui/screenshots/<width>/NN-name.png
+// Starts its own server on a free port (default 5193); never uses a server that is already running on 5174.
+// Needs the dev dependency Playwright and its Chromium. WIDTHS=390 limits the run to one width.
 import {spawn} from 'node:child_process';
-import {mkdir} from 'node:fs/promises';
+import {mkdir, rm} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 
-const port = 5191;
-const base = `http://127.0.0.1:${port}/tests/ui/dev.html?scenario=figma&latency=20`;
+const port = Number(process.argv[2] ?? 5193);
+const base = `http://127.0.0.1:${port}/tests/ui/dev.html?scenario=training&latency=15`;
 const out = fileURLToPath(new URL('./screenshots/', import.meta.url));
 const server = spawn(process.execPath, [fileURLToPath(new URL('./serve.mjs', import.meta.url)), String(port)], {stdio: ['ignore', 'pipe', 'inherit']});
 await new Promise(resolve => server.stdout.once('data', resolve));
 
 const browser = await chromium.launch();
 const problems = [];
+const only = process.env.WIDTHS ? process.env.WIDTHS.split(',').map(Number) : null;
 try {
-  for (const [width, height] of [[320, 690], [390, 844], [430, 932]]) {
+  if (!only) await rm(out, {recursive: true, force: true});
+  for (const [width, height] of [[320, 690], [390, 844], [430, 932]].filter(([w]) => !only || only.includes(w))) {
     const dir = `${out}${width}/`;
+    await rm(dir, {recursive: true, force: true});
     await mkdir(dir, {recursive: true});
     const page = await browser.newPage({viewport: {width, height}, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'de-DE'});
     page.on('pageerror', e => problems.push(`${width}: ${e.message}`));
     const k = key => page.locator(`[data-key="${key}"]`);
     const shot = async name => {
-      await page.waitForTimeout(650);
+      await page.waitForTimeout(450);
       const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
       if (wide) problems.push(`${width} ${name}: horizontal overflow`);
       await page.screenshot({path: `${dir}${name}.png`});
     };
-    const top = () => page.evaluate(() => { scrollTo(0, 0); document.activeElement?.blur(); });
     await page.goto(base);
     await page.evaluate(() => document.querySelector('#devbar')?.remove());
 
-    await shot('01-heute');
-
-    // one finished training with template so the overview has templates, history and a week bar
+    // 1 · Training page: repeat last, week, templates, sports
     await k('nav-move').click();
+    await shot('01-training');
+
+    // 2 · Library: search "pec" finds Butterfly via its English name (T03), selection with order numbers
     await k('new-sp-gym').click();
-    await k('ses-title').fill('Push Day');
-    await k('ses-add-ex').click();
-    for (const id of ['cat-bench-press', 'cat-butterfly', 'cat-lateral-raise']) await page.locator(`label[for="ex-${id}"]`).click();
-    await k('ex-add-selected').click();
-    for (const [i, [kg, reps]] of [['40', '12'], ['22,5', '10'], ['8', '15']].entries()) {
-      await page.locator('[data-key^="set-"][data-key$="-kg"]').nth(i).fill(kg);
-      await page.locator('[data-key^="set-"][data-key$="-reps"]').nth(i).fill(reps);
-    }
-    for (let i = 0; i < 3; i++) await page.locator('[data-key^="done-"]').nth(i).click();
-    await k('rest-skip').click();
-    await k('ses-finish').click();
-    await k('ses-minutes').fill('48');
-    await k('ses-template').check();
-    await k('ses-finish-confirm').click();
-    await page.waitForTimeout(2600);
-    await page.locator('[data-key="celebrate"]').click({timeout: 1000}).catch(() => {});
-
-    // an unfinished one for "Training fortsetzen"
-    await k('nav-move').click();
-    await page.locator('[data-key^="tpl-"]').first().click();
-    await page.locator('[data-key^="set-"][data-key$="-kg"]').first().fill('42,5');
-    await page.locator('[data-key^="set-"][data-key$="-reps"]').first().fill('10');
-    await page.locator('[data-key^="done-"]').first().click();
-    await k('rest-skip').click();
-    await k('ses-later').click();
-    await top();
-    await shot('02-training-uebersicht');
-    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-    await shot('03-training-uebersicht-unten');
-
-    // library
-    await page.locator('[data-key^="resume-"]').first().click();
-    await top();
-    await shot('04-aktives-training');
-    await page.locator('[data-key^="done-"]').nth(1).evaluate(el => el.scrollIntoView({block: 'center'}));
-    await page.locator('[data-key^="set-"][data-key$="-kg"]').nth(1).fill('20');
-    await page.locator('[data-key^="set-"][data-key$="-reps"]').nth(1).fill('12');
-    await page.locator('[data-key^="done-"]').nth(1).click();
-    await page.waitForTimeout(150);
-    await page.screenshot({path: `${dir}05-satz-abgehakt-pausentimer.png`});
-    await k('rest-skip').click();
-    await page.locator('[data-key^="blk-toggle-"]').first().click();
-    await top();
-    await shot('06-uebung-eingeklappt');
-    await page.locator('[data-key^="blk-menu-"]').nth(1).click();
-    await shot('07-uebung-menue');
-    await k('sheet-cancel').click();
-    await k('ses-menu').click();
-    await shot('08-training-menue');
-    await k('sheet-cancel').click();
-    await k('ses-add-ex').click();
-    await shot('09-bibliothek');
-    await k('grp-legs').click();
-    await k('eq-maschine').click();
-    await page.locator('label[for="ex-cat-leg-press"]').click();
-    await page.locator('label[for="ex-cat-leg-curl"]').click();
-    await k('fav-cat-leg-press').click();
-    await shot('10-bibliothek-filter-auswahl');
-    await k('grp-legs').click(); await k('eq-all').click();
-    await k('exercise.q').fill('rud');
-    await shot('11-bibliothek-suche');
+    await k('exercise.q').fill('pec');
+    await page.locator('label[for="ex-pulse-butterfly"]').click();
     await k('exercise.q').fill('');
-    await k('ex-own').click();
-    await k('exercise.name').fill('Adduktoren');
-    await k('own-grp-legs').click();
-    await k('exercise.equipment').fill('Maschine 12');
-    await shot('12-eigene-uebung');
-    await k('ex-back').click();
-    await k('sheet-cancel').click();
-    await k('ses-finish').click();
-    await shot('13-training-beenden');
-    await k('ses-finish-confirm').click();
-    await page.waitForTimeout(150);
-    await page.screenshot({path: `${dir}14-abschluss-pip.png`});
-    await page.waitForTimeout(2600);
+    await k('grp-brust').click();
+    await page.locator('label[for="ex-pulse-cable-fly"]').click();
+    await shot('02-bibliothek');
+    await k('exercise.q').fill('xyzq');
+    await shot('10-bibliothek-leer');
+    await k('ex-clear-empty').click();
 
-    await k('nav-profile').click();
-    await page.locator('#h-storage').evaluate(el => el.scrollIntoView({block: 'start'}));
-    await shot('15-profil-speicherort');
+    // 3 · Body view, front and back
+    await k('ex-muscles').click();
+    await k('m-brust').click();
+    await shot('03-muskeln');
+    await k('muscles-apply').click();
+
+    // 4 · Details: own illustration (no released media), history, alternatives with reason
+    await k('info-pulse:butterfly').click();
+    await shot('04-details');
+    await page.evaluate(() => document.querySelector('.pulse-sheet').scrollTo(0, 9999));
+    await shot('04b-details-verlauf');
+    await k('detail-back').click();
+    await k('info-pulse:bench-barbell').click();
+    await shot('11-details-bild');
+    await k('detail-back').click();
+    await k('sheet-cancel').click();
+    await k('close-discard').click();
+
+    // 5 · Focus view: "Letztes Mal" tap, check, rest timer
+    await k('repeat-last').click();
+    await k('focus-title').waitFor();
+    await k('ses-menu').click();
+    await k('rest-all-90').click();
+    await k('sheet-cancel').click();
+    await page.locator('[data-key^="last-"]').nth(1).click();
+    await page.locator('[data-key^="done-"]').nth(1).click();
+    await page.locator('[data-rest-end]').waitFor();
+    await shot('05-fokus');
+    await page.locator('[data-key^="set-"][data-key$="-kg"]').nth(2).focus();
+    await shot('12-fokus-eingabe');
+    await page.evaluate(() => document.activeElement?.blur());
+
+    // 6 · Overview
+    await k('rest-skip').click();
+    await k('ses-toggle-view').click();
+    await shot('06-uebersicht');
+    await page.locator('[data-key^="ov-open-"]').first().click();
+
+    // 7 · Machine taken (T06): the done set stays, the open sets go to Kabelzug-Flys
+    await k('focus-swap').click();
+    await k('swap-pick-pulse:cable-fly').click();
+    await shot('07-tauschen');
+    await k('swap-confirm').click();
+    await k('focus-title').waitFor();
+    await shot('07b-nach-tausch');
+
+    // save error stays visible, values stay in the form
+    await page.evaluate(() => window.__pulse.store._control.failNext('STORAGE'));
+    await page.locator('[data-key^="set-"][data-key$="-kg"]').first().fill('20');
+    await k('save-error').waitFor({timeout: 4000}).catch(() => problems.push(`${width}: save error not shown`));
+    await shot('13-speicherfehler');
+    await k('save-retry').click();
+
+    // 8 · Finish with open sets named
+    await k('ses-finish').click();
+    await shot('08-abschluss');
+    await k('ses-finish-confirm').click();
+    await page.waitForTimeout(900);
+    await shot('09-gespeichert');
+    await page.locator('[data-key="celebrate"]').click({timeout: 3000}).catch(() => {});
+
+    // large text (200 %)
+    await k('nav-move').click();
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    await shot('14-grosse-schrift');
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     await page.close();
   }
 } finally {
   await browser.close();
   server.kill();
 }
-if (problems.length) { console.error(problems.join('\n')); process.exit(1); }
-console.log(`Screenshots in ${out}`);
+if (problems.length) { console.error(problems.join('\n')); process.exitCode = 1; }
+else console.log('Screenshots in', out);

@@ -1,5 +1,6 @@
 // Pulse 1.0 mobile UI. Contract: contract/README.md (Releasevertrag 1.0, Vertrag v1, Ergänzungen 1.1/1.2).
-// mount(root, store) renders, subscribes and returns an unmount function.
+// mount(root, store, engine) renders, subscribes and returns an unmount function. The Exercise Engine is created
+// and disposed by the entry point (dist/main.js); the UI only subscribes to it.
 // The UI never talks to Supabase, never computes XP/levels/quests and never writes demo data.
 
 import {h, pip, icon} from './dom.js';
@@ -32,7 +33,7 @@ const NAV = [
   {view: 'profile', label: 'Profil', icon: ico.profile, also: ['modules']}
 ];
 
-export function mount(root, store) {
+export function mount(root, store, engine) {
   ensureCss();
   const ui = freshUi();
   const timers = new Set();
@@ -215,9 +216,19 @@ export function mount(root, store) {
 
   // ---- shared building blocks for views ----
   const ctx = {
-    store, ui, h, f, pip, icon, ico, snap, todaySnap, status, today, selectedDate, reduced,
+    store, engine, ui, h, f, pip, icon, ico, snap, todaySnap, status, today, selectedDate, reduced,
     form, dropForm, input, textarea, labeled, fieldError, go, back, openSheet, closeSheet, setDate, run, render: () => render(),
     announce, errorToast,
+    /** Short confirmation with one action (for example undo of a local change). */
+    actionToast(msg, label, fn) {
+      const id = Symbol('toast');
+      ui.toast = {id, msg, kind: 'ok', action: {label, fn}, until: Date.now() + 8000};
+      later(() => { if (ui.toast?.id === id) { ui.toast = null; render(); } }, 8000);
+      announce(msg);
+    },
+    /** Confirmation for an engine command that returned an undo token (store UNDO). */
+    showUndo(res, msg) { feedback({...res, xpDelta: 0}, msg); },
+    feedback: (res, label, extra) => feedback(res, label, extra),
     btn(label, onClick, attrs = {}) { return h('button', {type: 'button', ...attrs, onClick}, label); },
     errorFor(key) { const e = ui.errors[key]; return e ? h('p', {class: 'err', role: 'alert'}, e) : null; },
     busy(key) { return !!ui.pending[key]?.busy; },
@@ -357,8 +368,23 @@ export function mount(root, store) {
       ctx.btn('Neu laden', refreshAfterConflict, {'data-key': 'conflict-reload'}));
   }
 
-  function nav() {
-    const items = NAV.filter(n => VIEWS[n.view]);
+  function movementActive(s) {
+    const m = s?.movement?.settings;
+    return !!(m && ((m.sports ?? []).length || m.physioEnabled));
+  }
+  /** "Training fortsetzen": the running session is one tap away from every other view. */
+  function resumeBar(s) {
+    if (ui.view === 'session' || ui.view === 'move' || ui.sheet) return null;
+    const open = (s?.movement?.drafts ?? []).filter(d => !d.date || d.date === s.today);
+    if (!open.length) return null;
+    const d = [...open].sort((a, b) => String(b.updatedAt ?? b.startedAt ?? '').localeCompare(String(a.updatedAt ?? a.startedAt ?? '')))[0];
+    const sets = d.blocks.reduce((a, b) => a + b.sets.length, 0), done = d.blocks.reduce((a, b) => a + b.sets.filter(x => x.done).length, 0);
+    return h('button', {type: 'button', class: 'resume-bar', 'data-key': 'resume-bar', 'aria-label': `Training fortsetzen: ${d.title || 'Training'}, ${done} von ${sets} Sätzen`,
+      onClick: () => { ui.history = []; go('session', {id: d.id}, {replace: true}); }},
+      ico.play(18), h('span', {class: 'grow'}, h('b', {}, 'Training fortsetzen'), h('small', {}, `${d.title || 'Training'} · ${done}/${sets} Sätze`)));
+  }
+  function nav(s) {
+    const items = NAV.filter(n => VIEWS[n.view] && (n.view !== 'move' || movementActive(s) || ui.view === 'move'));
     const owner = items.find(n => n.view === ui.view || n.also?.includes(ui.view))?.view ?? 'today';
     return h('nav', {class: 'pulse-nav', 'aria-label': 'Hauptnavigation'}, h('div', {style: {'--n': items.length}},
       items.map(n => h('button', {type: 'button', 'data-key': 'nav-' + n.view, 'aria-label': n.label,
@@ -374,6 +400,7 @@ export function mount(root, store) {
         t.retry && ctx.btn('Erneut versuchen', () => { ui.toast = null; t.retry(); }, {'data-key': 'toast-retry'}),
         ctx.btn('Schließen', () => { ui.toast = null; render(); }, {'data-key': 'toast-close', class: 'ghost'})));
     return h('div', {class: 'pulse-toast'}, h('span', {}, t.msg),
+      t.action && ctx.btn(t.action.label, () => { ui.toast = null; t.action.fn(); }, {'data-key': 'toast-action'}),
       t.token && Date.now() < t.until && h('button', {type: 'button', 'data-key': 'undo', onClick: undo}, 'Rückgängig'));
   }
 
@@ -462,7 +489,7 @@ export function mount(root, store) {
         else if (needsSetup(s) && VIEWS.setup) content = VIEWS.setup(ctx, s, {initial: true});
         else {
           const fn = VIEWS[ui.view] ?? VIEWS.today;
-          content = h('main', {class: 'stack'}, conflictBanner(), fn(ctx, s, ui.params));
+          content = h('main', {class: 'stack' + (ui.view === 'session' ? ' in-session' : '')}, conflictBanner(), fn(ctx, s, ui.params));
           showNav = true;
         }
       }
@@ -470,7 +497,9 @@ export function mount(root, store) {
     const pulseClass = reduced() ? 'pulse rm' : 'pulse';
     root.className = [...root.classList].filter(c => c !== 'pulse' && c !== 'rm').concat(pulseClass.split(' ')).join(' ');
     const oldBars = new Map([...view.querySelectorAll('[data-bar]')].map(el => [el.dataset.bar, el.style.width]));
-    view.replaceChildren(...[content, showNav && nav(), showNav && sheet(), toast(), showNav && celebration()].filter(Boolean));
+    // In a running session its own compact bar replaces the main navigation.
+    const inSession = showNav && ui.view === 'session';
+    view.replaceChildren(...[content, showNav && !inSession && resumeBar(s), showNav && !inSession && nav(s), showNav && sheet(), toast(), showNav && celebration()].filter(Boolean));
     if (!reduced()) animateBars(oldBars);
 
     // focus restore
@@ -505,6 +534,11 @@ export function mount(root, store) {
 
   // ---- lifecycle ----
   const unsub = store.subscribe(schedule);
+  const unsubEngine = typeof engine?.subscribe === 'function' ? engine.subscribe(schedule) : null;
+  // Keep the focused set row above the on-screen keyboard: iOS shrinks the visual viewport, not the layout.
+  const vv = typeof visualViewport !== 'undefined' ? visualViewport : null;
+  const onViewport = () => { const kb = Math.max(0, innerHeight - vv.height - vv.offsetTop); root.style.setProperty('--kb', `${Math.round(kb)}px`); root.classList.toggle('kb-open', kb > 80); };
+  vv?.addEventListener('resize', onViewport);
   const onVisible = () => { if (document.visibilityState === 'visible' && status().auth !== 'signedOut') store.refresh?.(); };
   const onBeforeUnload = e => {
     const dirty = Object.values(ui.forms).some(x => x?._dirty) || Object.values(ui.pending).some(p => p?.busy);
@@ -520,6 +554,8 @@ export function mount(root, store) {
     ui.disposed=true;
     for(const saved of ui.sessionSaving?.values() ?? []) clearTimeout(saved.timer);
     unsub();
+    if (typeof unsubEngine === 'function') unsubEngine();
+    vv?.removeEventListener('resize', onViewport);
     for (const t of timers) clearTimeout(t);
     document.removeEventListener('visibilitychange', onVisible);
     removeEventListener('beforeunload', onBeforeUnload);

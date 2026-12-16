@@ -1,6 +1,7 @@
 // Minimal browser test harness for the Pulse UI. No dependencies.
 import {mount} from '../../dist/ui/app.js';
 import {createMockStore} from './mock-store.js';
+import {createMockEngine} from './mock-engine.js';
 
 const tests = [];
 export function test(name, fn) { tests.push({name, fn}); }
@@ -21,12 +22,15 @@ export async function setup(opts = {}) {
   const dispatch = store.dispatch;
   store.dispatch = cmd => { ids.push(cmd); return dispatch(cmd); };
   if (opts.before) await opts.before(store);
-  const unmount = mount(root, store);
+  // The engine is created and disposed by the caller (main.js in the app), never by the UI.
+  const engine = opts.noEngine ? undefined : createMockEngine({store, ...(opts.engine ?? {})});
+  const unmountUi = mount(root, store, engine);
+  const unmount = () => { unmountUi(); engine?.dispose(); };
   await settle();
   const $ = sel => root.querySelector(sel);
   const key = k => root.querySelector(`[data-key="${k}"]`);
   const t = {
-    root, store, unmount, commands: ids, $, key,
+    root, store, engine, unmount, commands: ids, $, key,
     text: () => root.innerText,
     snap: () => store.read(),
     async click(k) { const el = key(k); assert(el, `missing [data-key=${k}]`); assert(!el.disabled, `disabled: ${k}`); el.click(); await settle(); },

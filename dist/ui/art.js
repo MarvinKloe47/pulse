@@ -48,43 +48,83 @@ const SPORT_ART = {
 export function sportArt(kind) { return (SPORT_ART[kind] ?? SPORT_ART.custom)(); }
 export const SPORT_COLOR = {gym: 'var(--move)', football: 'var(--level)', endurance: 'var(--water)', custom: 'var(--protein)', physio: 'var(--warn)', rest: 'var(--card2)'};
 
-// ---------- Exercise fallback illustration ----------
-// A small body figure with the trained region highlighted. Used whenever no photo exists (all exercises in 1.0).
+// ---------- Muscle groups ----------
+// The catalog (engine) speaks German group names: Brust, Rücken, Beine, Schultern, Arme, Bauch, Waden, Ausdauer.
+// Own exercises may carry free text in `area`; groupOf() maps it to one of these ids.
 export const GROUPS = [
   {id: 'chest', label: 'Brust'}, {id: 'back', label: 'Rücken'}, {id: 'legs', label: 'Beine'}, {id: 'shoulders', label: 'Schultern'},
-  {id: 'arms', label: 'Arme'}, {id: 'core', label: 'Bauch'}, {id: 'full', label: 'Ganzkörper'}, {id: 'cardio', label: 'Cardio'}, {id: 'mobility', label: 'Mobilität'}
+  {id: 'arms', label: 'Arme'}, {id: 'core', label: 'Bauch'}, {id: 'calves', label: 'Waden'}, {id: 'cardio', label: 'Ausdauer'}
 ];
 const ALIASES = {
-  chest: ['brust', 'chest', 'pec'], back: ['rücken', 'ruecken', 'back', 'lat', 'nacken'], legs: ['bein', 'legs', 'po', 'gesäß', 'wade', 'oberschenkel', 'knie', 'hüfte'],
-  shoulders: ['schulter', 'shoulder'], arms: ['arm', 'bizeps', 'trizeps', 'unterarm'], core: ['bauch', 'core', 'rumpf', 'abs'],
+  chest: ['brust', 'chest', 'pec'], back: ['rücken', 'ruecken', 'back', 'lat', 'nacken'], calves: ['wade', 'calf', 'calves'],
+  legs: ['bein', 'legs', 'po', 'gesäß', 'oberschenkel', 'knie', 'hüfte', 'quad', 'hamstring'],
+  shoulders: ['schulter', 'shoulder', 'delt'], arms: ['arm', 'bizeps', 'trizeps', 'unterarm', 'biceps', 'triceps'], core: ['bauch', 'core', 'rumpf', 'abs'],
   full: ['ganzkörper', 'ganzkoerper', 'full'], cardio: ['cardio', 'ausdauer', 'lauf'], mobility: ['mobil', 'dehn', 'stretch', 'physio']
 };
-/** Maps a free-text area (own exercises) to a group id; unknown text stays 'other'. */
+/** Maps a catalog muscle group or free text to a group id; unknown text stays 'other'. */
 export function groupOf(area) {
   const a = String(area ?? '').toLowerCase();
   if (!a) return 'other';
   for (const [g, words] of Object.entries(ALIASES)) if (words.some(w => a.includes(w))) return g;
   return 'other';
 }
+export const groupLabel = id => GROUPS.find(g => g.id === id)?.label ?? '';
 export const GROUP_COLOR = {chest: 'var(--move)', back: 'var(--water)', legs: 'var(--level)', shoulders: 'var(--protein)', arms: 'var(--move)',
-  core: 'var(--warn)', full: 'var(--level)', cardio: 'var(--water)', mobility: 'var(--protein)', other: 'var(--muted)'};
+  core: 'var(--warn)', calves: 'var(--level)', full: 'var(--level)', cardio: 'var(--water)', mobility: 'var(--protein)', other: 'var(--muted)'};
 
+// ---------- Body figure (own 2D silhouette, front and back) ----------
+// viewBox 0 0 120 240. Each region names the group it belongs to; neutral parts have no group.
+const mirror = d => d.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g, (_, x, y) => `${+(120 - x).toFixed(1)} ${y}`);
+const pair = (d, g, cls) => [[d, g, cls], [mirror(d), g, cls]];
+const HEAD = [['M60 6 C69 6 74 13 74 22 C74 31 68 37 60 37 C52 37 46 31 46 22 C46 13 51 6 60 6 Z', null, 'head'], ['M54 36 L66 36 L67 45 L53 45 Z', null]];
+const HANDS = pair('M15 132 C13 138 14 144 18 145 C22 145 24 139 23 132 Z', null);
+const FEET = pair('M47 226 C44 231 45 235 52 235 C57 235 58 231 57 226 Z', null);
+const PELVIS = [['M46 112 C52 116 68 116 74 112 L77 128 C70 133 50 133 43 128 Z', null]];
+export const BODY = {
+  front: [...HEAD,
+    ...pair('M34 46 C27 46 21 51 21 59 C21 65 25 68 30 68 C33 61 37 54 41 49 Z', 'shoulders'),
+    ...pair('M59 49 C51 47 43 48 38 52 C35 57 34 64 36 71 C42 77 52 78 59 74 Z', 'chest'),
+    ['M48 79 C54 81 66 81 72 79 L71 110 C66 116 54 116 49 110 Z', 'core', 'abs'],
+    ...pair('M37 74 C40 86 43 98 46 110 L49 110 L48 79 C43 78 39 76 37 74 Z', 'core'),
+    ...pair('M21 66 C18 75 17 85 18 95 C21 97 25 97 28 95 C29 86 31 77 34 69 C30 70 25 69 21 66 Z', 'arms'),
+    ...pair('M18 98 C15 109 14 120 15 130 C18 132 21 132 23 130 C24 120 26 110 28 99 C25 100 21 100 18 98 Z', 'arms'),
+    ...HANDS, ...PELVIS,
+    ...pair('M44 131 C41 150 42 168 46 184 C50 186 55 186 58 184 C60 168 60 149 59 134 C54 135 48 134 44 131 Z', 'legs'),
+    ...pair('M46 189 C45 202 46 214 48 225 C51 227 54 227 57 225 C58 213 58 201 57 189 C53 190 49 190 46 189 Z', null),
+    ...FEET],
+  back: [...HEAD,
+    ['M53 45 L67 45 C74 47 80 50 84 54 L72 62 L60 66 L48 62 L36 54 C40 50 46 47 53 45 Z', 'back', 'traps'],
+    ...pair('M34 46 C27 46 21 51 21 59 C21 65 25 68 30 68 C33 61 35 56 37 53 Z', 'shoulders'),
+    ...pair('M37 56 C36 68 39 82 46 96 L59 100 L59 68 L48 64 Z', 'back'),
+    ['M47 99 C53 103 67 103 73 99 L74 112 C66 116 54 116 46 112 Z', 'back', 'lower'],
+    ...pair('M21 66 C18 75 17 85 18 95 C21 97 25 97 28 95 C29 86 31 77 34 69 C30 70 25 69 21 66 Z', 'arms'),
+    ...pair('M18 98 C15 109 14 120 15 130 C18 132 21 132 23 130 C24 120 26 110 28 99 C25 100 21 100 18 98 Z', 'arms'),
+    ...HANDS,
+    ...pair('M59 115 C52 115 46 116 44 120 C42 127 44 134 50 136 C55 137 59 135 59 131 Z', 'legs'),
+    ...pair('M44 137 C42 154 43 170 46 184 C50 186 55 186 58 184 C60 170 60 154 59 139 C54 140 48 139 44 137 Z', 'legs'),
+    ...pair('M46 189 C43 197 44 207 47 214 C50 217 55 217 57 213 C59 206 59 196 57 189 C53 190 49 190 46 189 Z', 'calves'),
+    ...pair('M48 216 L56 216 L57 225 C54 227 51 227 48 225 Z', null),
+    ...FEET]
+};
+const VIEW_OF = {back: 'back', calves: 'back'};
+/** Where a region label sits on each view (for the selected group). */
+export const LABEL_AT = {front: {chest: [60, 62], shoulders: [26, 46], core: [60, 96], arms: [14, 88], legs: [52, 160]},
+  back: {back: [60, 82], shoulders: [26, 46], arms: [14, 88], legs: [52, 160], calves: [52, 204]}};
+
+/** Plain body figure with one highlighted group. Decorative (aria-hidden); the caller provides the text. */
+export function bodyFigure(group, {view = VIEW_OF[group] ?? 'front', size = 48, selected} = {}) {
+  const hi = 'currentColor', lo = 'rgba(250,250,246,.22)';
+  const on = g => g && (g === group || group === 'full');
+  return svg('svg', {viewBox: '0 0 120 240', width: Math.round(size / 2), height: size, 'aria-hidden': 'true', focusable: 'false', class: 'body-fig'},
+    ...BODY[view].map(([d, g]) => svg('path', {d, fill: on(g) ? hi : lo, 'data-group': g ?? '', class: g && selected === g ? 'sel' : ''})));
+}
+
+/** Exercise thumbnail fallback: body figure in a tinted tile. */
 export function exerciseArt(area, {size = 48} = {}) {
   const g = groupOf(area);
-  const on = (...ids) => ids.includes(g) || g === 'full';
-  const hi = 'currentColor', lo = 'rgba(250,250,246,.3)';
-  const part = (cond, el) => { el.setAttribute('fill', cond ? hi : lo); return el; };
-  const fig = svg('svg', {viewBox: '0 0 48 48', width: size, height: size, 'aria-hidden': 'true', focusable: 'false'},
-    svg('circle', {cx: 24, cy: 8.5, r: 4.5, fill: lo}),
-    part(on('shoulders'), svg('rect', {x: 13, y: 14, width: 22, height: 5, rx: 2.5})),
-    part(on('chest', 'back'), svg('rect', {x: 16.5, y: 18, width: 15, height: 9, rx: 2})),
-    part(on('core'), svg('rect', {x: 17.5, y: 27, width: 13, height: 7, rx: 2})),
-    part(on('arms'), svg('rect', {x: 9, y: 17, width: 5, height: 15, rx: 2.5})),
-    part(on('arms'), svg('rect', {x: 34, y: 17, width: 5, height: 15, rx: 2.5})),
-    part(on('legs'), svg('rect', {x: 17.5, y: 34.5, width: 5.5, height: 12, rx: 2.5})),
-    part(on('legs'), svg('rect', {x: 25, y: 34.5, width: 5.5, height: 12, rx: 2.5})));
-  if (g === 'cardio' || g === 'mobility') {
-    fig.appendChild(svg('path', {d: g === 'cardio' ? 'M3 38h7l3-6 4 10 3-5h4' : 'M4 42c6-10 12-10 18 0', stroke: 'currentColor', 'stroke-width': 2.4, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}));
-  }
-  return h('span', {class: 'ex-art', style: {'--accent': GROUP_COLOR[g], color: GROUP_COLOR[g]}}, fig);
+  const inner = g === 'cardio' || g === 'mobility'
+    ? svg('svg', {viewBox: '0 0 48 48', width: size * .7, height: size * .7, 'aria-hidden': 'true', focusable: 'false'},
+      svg('path', {d: g === 'cardio' ? 'M4 26h9l4-9 6 16 4-8h17' : 'M6 34c8-16 28-16 36 0', stroke: 'currentColor', 'stroke-width': 3.4, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}))
+    : bodyFigure(g, {size: Math.round(size * .86)});
+  return h('span', {class: 'ex-art', style: {'--accent': GROUP_COLOR[g], color: GROUP_COLOR[g], width: `${size}px`, height: `${size}px`}}, inner);
 }

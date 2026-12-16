@@ -3,12 +3,15 @@
 // The UI never talks to Supabase, never computes XP/levels/quests and never writes demo data.
 
 import {h, pip, icon} from './dom.js';
+import {ico} from './art.js';
 import * as f from './format.js';
 
 import {VIEWS, SHEETS} from './registry.js';
 // Feature modules register their views and sheets on import.
 import './views-core.js';
 import './views-movement.js';
+import './views-library.js';
+import './views-session.js';
 import './views-supplements.js';
 import './views-evening.js';
 import './views-week.js';
@@ -22,10 +25,11 @@ function ensureCss() {
 }
 
 const NAV = [
-  {view: 'today', label: 'Heute'},
-  {view: 'week', label: 'Woche'},
-  {view: 'shelf', label: 'Regal'},
-  {view: 'profile', label: 'Profil'}
+  {view: 'today', label: 'Heute', icon: ico.home},
+  {view: 'move', label: 'Training', icon: ico.training, also: ['session']},
+  {view: 'week', label: 'Woche', icon: ico.week},
+  {view: 'shelf', label: 'Regal', icon: ico.shelf},
+  {view: 'profile', label: 'Profil', icon: ico.profile, also: ['modules']}
 ];
 
 export function mount(root, store) {
@@ -43,7 +47,8 @@ export function mount(root, store) {
 
   function freshUi() {
     return {view: 'today', params: {}, history: [], date: null, sheet: null, toast: null, celebrate: null, forms: {},
-      pending: {}, errors: {}, pipAnim: null, skipSetup: false, account: undefined, lastToday: null, focusKey: null};
+      pending: {}, errors: {}, pipAnim: null, skipSetup: false, account: undefined, lastToday: null, focusKey: null,
+      prefs: {}, rest: null, justDone: null};
   }
 
   // ---- state access ----
@@ -121,15 +126,18 @@ export function mount(root, store) {
 
   // ---- feedback ----
   function announce(msg) { live.textContent = ''; later(() => { live.textContent = msg; }, 40); }
-  function feedback(res, label) {
+  function feedback(res, label, extra = null) {
     const xp = res.xpDelta ?? 0;
     const msg = xp > 0 ? `${label}. +${xp} XP` : xp < 0 ? `${label}. ${xp} XP` : `${label}.`;
-    const celebrate = xp > 0 && !reduced() && !ui.lastWasPast;
+    // A finished training always gets its summary overlay; other bookings celebrate only new XP.
+    const celebrate = (xp > 0 || !!extra) && !reduced() && !ui.lastWasPast;
     ui.pipAnim = reduced() ? null : (xp > 0 ? 'jump' : 'nudge');
     later(() => { ui.pipAnim = null; }, 600);
-    const startUndo = celebrate ? 1600 : 0;
-    ui.celebrate = celebrate ? {msg: `+${xp} XP`, label} : null;
-    if (celebrate) later(() => { ui.celebrate = null; render(); }, 1600);
+    const showFor = extra ? 2400 : 1600;
+    const startUndo = celebrate ? showFor : 0;
+    const cid = Symbol('celebrate');
+    ui.celebrate = celebrate ? {id: cid, msg: xp > 0 ? `+${xp} XP` : '', label, xp, ...(extra ?? {})} : null;
+    if (celebrate) later(() => { if (ui.celebrate?.id === cid) { ui.celebrate = null; render(); } }, showFor);
     const id = Symbol('toast');
     ui.toast = {id, msg, token: res.undoToken ?? null, until: Date.now() + startUndo + 8000, kind: 'ok'};
     later(() => { if (ui.toast?.id === id) { ui.toast = null; render(); } }, startUndo + 8000);
@@ -147,7 +155,7 @@ export function mount(root, store) {
    * (idempotent after timeouts); a changed payload gets a new id. Success is shown only after
    * the store confirms; on failure the form stays filled and no XP is shown.
    */
-  async function run(key, type, payload, {date, label = 'Gespeichert', onOk, toastOnError = false, quiet = false} = {}) {
+  async function run(key, type, payload, {date, label = 'Gespeichert', onOk, toastOnError = false, quiet = false, celebrate = null} = {}) {
     const p = ui.pending[key];
     if (p?.busy) return {ok: false, code: 'BUSY'};
     const json = JSON.stringify([type, payload, date ?? null]);
@@ -177,7 +185,7 @@ export function mount(root, store) {
       ui.errors[key] = f.errorText(code);
       ui.errorCodes = {...(ui.errorCodes ?? {}), [key]: code};
       if (code === 'CONFLICT') ui.conflict = true;
-      if (toastOnError) errorToast(code, () => run(key, type, payload, {date, label, onOk, toastOnError, quiet}));
+      if (toastOnError) errorToast(code, () => run(key, type, payload, {date, label, onOk, toastOnError, quiet, celebrate}));
       else announce(f.errorText(code));
       render();
       return res ?? {ok: false, code};
@@ -185,7 +193,7 @@ export function mount(root, store) {
     delete ui.pending[key];
     if (ui.errorCodes) delete ui.errorCodes[key];
     ui.lastWasPast = target !== today();
-    if (!quiet) feedback(res, label);
+    if (!quiet) feedback(res, label, celebrate);
     onOk?.(res);
     render();
     return res;
@@ -207,7 +215,7 @@ export function mount(root, store) {
 
   // ---- shared building blocks for views ----
   const ctx = {
-    store, ui, h, f, pip, icon, snap, todaySnap, status, today, selectedDate, reduced,
+    store, ui, h, f, pip, icon, ico, snap, todaySnap, status, today, selectedDate, reduced,
     form, dropForm, input, textarea, labeled, fieldError, go, back, openSheet, closeSheet, setDate, run, render: () => render(),
     announce, errorToast,
     btn(label, onClick, attrs = {}) { return h('button', {type: 'button', ...attrs, onClick}, label); },
@@ -350,10 +358,12 @@ export function mount(root, store) {
   }
 
   function nav() {
-    return h('nav', {class: 'pulse-nav', 'aria-label': 'Hauptnavigation'}, h('div', {},
-      NAV.filter(n => VIEWS[n.view]).map(n => h('button', {type: 'button', 'data-key': 'nav-' + n.view,
-        'aria-current': (ui.view === n.view || (n.view === 'today' && !NAV.some(x => x.view === ui.view))) ? 'page' : null,
-        onClick: () => { ui.history = []; go(n.view, {}, {replace: true}); }}, n.label))));
+    const items = NAV.filter(n => VIEWS[n.view]);
+    const owner = items.find(n => n.view === ui.view || n.also?.includes(ui.view))?.view ?? 'today';
+    return h('nav', {class: 'pulse-nav', 'aria-label': 'Hauptnavigation'}, h('div', {style: {'--n': items.length}},
+      items.map(n => h('button', {type: 'button', 'data-key': 'nav-' + n.view, 'aria-label': n.label,
+        'aria-current': owner === n.view ? 'page' : null,
+        onClick: () => { ui.history = []; go(n.view, {}, {replace: true}); }}, h('span', {class: 'nav-ico'}, n.icon(24)), h('span', {class: 'nav-label'}, n.label)))));
   }
 
   function toast() {
@@ -370,26 +380,46 @@ export function mount(root, store) {
   function celebration() {
     const c = ui.celebrate;
     if (!c) return null;
-    return h('button', {type: 'button', class: 'pulse-celebrate', 'aria-label': 'Feier schließen', 'data-key': 'celebrate',
-      onClick: () => { ui.celebrate = null; render(); }},
+    if (!c.node) c.node = celebrationNode(c);
+    return c.node;
+  }
+  function celebrationNode(c) {
+    const close = () => { ui.celebrate = null; render(); };
+    if (!c.stats) return h('button', {type: 'button', class: 'pulse-celebrate', 'aria-label': 'Feier schließen', 'data-key': 'celebrate', onClick: close},
       h('span', {class: 'inner'}, h('span', {class: 'pip jump'}, pip({size: 96})), h('span', {class: 'xp'}, c.msg), h('span', {}, c.label)));
+    // Training summary: Pip, XP from the store (never computed here) and plain facts of the session.
+    return h('button', {type: 'button', class: 'pulse-celebrate long', 'aria-label': 'Zusammenfassung schließen', 'data-key': 'celebrate', onClick: close},
+      h('span', {class: 'confetti', 'aria-hidden': 'true'}, Array.from({length: 14}, (_, i) => h('i', {style: {'--i': i}}))),
+      h('span', {class: 'inner finish'},
+        h('span', {class: 'pip jump'}, pip({size: 104})),
+        h('span', {class: 'finish-title'}, c.title ?? c.label),
+        c.msg && h('span', {class: 'xp pop'}, c.msg),
+        h('span', {class: 'finish-stats'}, c.stats.map(([v, l]) => h('span', {}, h('b', {}, v), h('small', {}, l)))),
+        h('span', {class: 'muted'}, 'Tippen zum Schließen')));
   }
 
   function sheet() {
     const sh = ui.sheet;
     if (!sh || !SHEETS[sh.name]) return null;
     const content = SHEETS[sh.name](ctx, sh.params);
-    const back = h('div', {class: 'pulse-sheet-back', onClick: e => { if (e.target === back) closeSheet(); }},
-      h('div', {class: 'pulse-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sheet-title', 'data-key': 'sheet', tabindex: '-1',
+    // The sheet frame stays the same node while the sheet is open, so the entry transition plays once
+    // and re-renders (typing, live search) only swap the content.
+    if (!sh.el) {
+      const full = !!SHEETS[sh.name].full;
+      const panel = h('div', {class: 'pulse-sheet' + (full ? ' full' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sheet-title', 'data-key': 'sheet', tabindex: '-1',
         onKeydown: e => {
           if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
           if (e.key === 'Tab') trapFocus(e);
-        }}, content));
-    return back;
+        }});
+      const back = h('div', {class: 'pulse-sheet-back' + (full ? ' full' : ''), onClick: e => { if (e.target === back) closeSheet(); }}, panel);
+      sh.el = {back, panel};
+    }
+    sh.el.panel.replaceChildren(content);
+    return sh.el.back;
   }
   function trapFocus(e) {
     const panel = e.currentTarget;
-    const items = [...panel.querySelectorAll('button:not(:disabled),input:not(:disabled),select,textarea,[tabindex="0"]')];
+    const items = [...panel.querySelectorAll('button:not(:disabled),input:not(:disabled),select,textarea,a[href],[tabindex="0"]')].filter(el => el.tabIndex >= 0);
     if (!items.length) return;
     const first = items[0], last = items[items.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -439,7 +469,9 @@ export function mount(root, store) {
     }
     const pulseClass = reduced() ? 'pulse rm' : 'pulse';
     root.className = [...root.classList].filter(c => c !== 'pulse' && c !== 'rm').concat(pulseClass.split(' ')).join(' ');
+    const oldBars = new Map([...view.querySelectorAll('[data-bar]')].map(el => [el.dataset.bar, el.style.width]));
     view.replaceChildren(...[content, showNav && nav(), showNav && sheet(), toast(), showNav && celebration()].filter(Boolean));
+    if (!reduced()) animateBars(oldBars);
 
     // focus restore
     const target = restoreKey && (restoreKey === 'sheet'
@@ -448,6 +480,16 @@ export function mount(root, store) {
     if (target && document.activeElement !== target) {
       target.focus({preventScroll: restoreKey !== 'heading'});
       if (sel && typeof target.setSelectionRange === 'function' && target.type !== 'email') try { target.setSelectionRange(sel[0], sel[1]); } catch {}
+    }
+  }
+  /** Progress bars are rebuilt on render; replay the change from the old width so the fill glides. */
+  function animateBars(oldBars) {
+    for (const el of view.querySelectorAll('[data-bar]')) {
+      const from = oldBars.get(el.dataset.bar), to = el.style.width;
+      if (from == null || from === to) continue;
+      el.style.transition = 'none'; el.style.width = from;
+      void el.offsetWidth;
+      el.style.transition = ''; el.style.width = to;
     }
   }
   function cssEscape(s) { return globalThis.CSS?.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'); }

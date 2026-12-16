@@ -47,14 +47,14 @@ test('full real UI day: inventory, routine, own exercise, template, physio and w
  await page.locator('[data-key^="open-routine-"]').click();expect(await page.locator('input[data-key^="check-"]:checked').count()).toBe(1);
  const checks=page.locator('input[data-key^="check-"]');await checks.nth(1).check();await checks.nth(2).check();
  await key(page,'nav-today').click();await key(page,'move-start').click();await key(page,'new-sport-gym').click();
- await key(page,'ses-title').fill('Brusttraining');await key(page,'ses-add-ex').click();await key(page,'exercise.name').fill('Butterfly');await key(page,'exercise.equipment').fill('Maschine 04');await key(page,'ex-create').click();
- await page.locator('[data-key^="set-"][data-key$="-kg"]').fill('15,5');await page.locator('[data-key^="set-"][data-key$="-reps"]').fill('10');await page.locator('[data-key^="done-"]').click();await key(page,'ses-minutes').fill('30');await key(page,'ses-template').check();await key(page,'ses-finish').click();
+ await key(page,'ses-title').fill('Brusttraining');await key(page,'ses-add-ex').click();await key(page,'ex-own').click();await key(page,'exercise.name').fill('Butterfly');await key(page,'exercise.equipment').fill('Maschine 04');await key(page,'ex-create').click();
+ await page.locator('[data-key^="set-"][data-key$="-kg"]').fill('15,5');await page.locator('[data-key^="set-"][data-key$="-reps"]').fill('10');await page.locator('[data-key^="done-"]').click();await key(page,'ses-finish').click();await key(page,'ses-minutes').fill('30');await key(page,'ses-template').check();await key(page,'ses-finish-confirm').click();
  await expect(key(page,'move-start')).toBeVisible();await key(page,'move-physio').click();await key(page,'physio.minutes').fill('15');await key(page,'physio.leftBefore').fill('0');await key(page,'sheet-save').click();
  await expect.poll(async()=>(await snapshot(page)).xp).toBe(250);
  await page.reload();await expect(key(page,'move-start')).toBeVisible();const s=await snapshot(page);expect(s.day.minutes).toBe(45);expect(s.day.entries.find(e=>e.kind==='physio').physio.rightBefore).toBe(null);expect(s.movement.templates).toHaveLength(1);
  await key(page,'move-start').click();await page.locator('[data-key^="tpl-"]').click();await expect(page.locator('[data-key^="set-"][data-key$="-kg"]')).toHaveValue('');
  expect(await page.locator('[data-key^="done-"][aria-pressed="true"]').count()).toBe(0);
- await key(page,'ses-discard').click();await key(page,'discard-yes').click();
+ await key(page,'ses-menu').click();await key(page,'ses-discard').click();await key(page,'discard-yes').click();
  await expect.poll(async()=>(await snapshot(page)).movement.drafts.length).toBe(0);
  await key(page,'nav-week').click();await expect(page.getByText('Auswertung bis heute')).toBeVisible();expect(errors).toEqual([]);
 });

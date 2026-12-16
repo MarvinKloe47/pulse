@@ -33,9 +33,23 @@ function todayView(ctx, s) {
         h('span', {class: 'tag'}, `Serie: ${f.num(s.streak ?? 0)} ${s.streak === 1 ? 'Tag' : 'Tage'}`))),
     ctx.dateBanner(s),
     levelCard(ctx, s, done, planned.length),
-    h('div', {class: 'cards'}, AREA_ORDER.filter(a => CARDS[a]).map(a => CARDS[a](ctx, s)).filter(Boolean)),
+    h('div', {class: 'cards'}, todayCards(ctx, s)),
     h('p', {class: 'muted', style: {textAlign: 'center', marginTop: '18px'}},
       planned.length && done === planned.length ? 'Alles erledigt. Morgen geht’s weiter.' : ''));
+}
+
+/** Water and protein sit side by side when both are active; the other areas follow full width. */
+function todayCards(ctx, s) {
+  const {h} = ctx;
+  const areas = AREA_ORDER.filter(a => CARDS[a]);
+  const pair = ['water', 'protein'].every(a => s.plan?.active?.includes(a));
+  const out = [];
+  for (const a of areas) {
+    if (pair && a === 'protein') continue;
+    if (pair && a === 'water') { out.push(h('div', {class: 'pair'}, CARDS.water(ctx, s, {compact: true}), CARDS.protein(ctx, s, {compact: true}))); continue; }
+    out.push(CARDS[a](ctx, s));
+  }
+  return out.filter(Boolean);
 }
 
 function levelCard(ctx, s, done, total) {
@@ -50,7 +64,7 @@ function levelCard(ctx, s, done, total) {
         h('div', {class: 'big-num'}, `Level ${f.num(s.level ?? 1)}`),
         h('div', {class: 'num', style: {fontWeight: 700}}, `${f.num(s.levelXP ?? 0)} / ${f.num(span)} XP`))),
     h('div', {class: 'bar', role: 'progressbar', 'aria-label': 'XP bis zum nächsten Level', 'aria-valuemin': 0, 'aria-valuemax': span,
-      'aria-valuenow': s.levelXP ?? 0}, h('span', {style: {width: `${f.ratio(s.levelXP ?? 0, span) * 100}%`}})),
+      'aria-valuenow': s.levelXP ?? 0}, h('span', {'data-bar': 'level', style: {width: `${f.ratio(s.levelXP ?? 0, span) * 100}%`}})),
     h('div', {class: 'row', style: {justifyContent: 'space-between', marginTop: '10px', fontWeight: 700}},
       h('span', {}, total ? `${done}/${total} Quests` : 'Heute frei'),
       h('span', {}, `noch ${f.num(toNext)} XP bis Level ${f.num((s.level ?? 1) + 1)}`)),
@@ -66,7 +80,7 @@ function questTag(ctx, s, area, {goalReached} = {}) {
 export {questTag};
 
 function amountCard(kind) {
-  return (ctx, s) => {
+  return (ctx, s, {compact = false} = {}) => {
     if (!s.plan?.active?.includes(kind)) return null;
     const {h, f} = ctx;
     const cfg = AMOUNT[kind];
@@ -76,6 +90,19 @@ function amountCard(kind) {
     const goalText = goal == null ? 'Kein Ziel festgelegt'
       : kind === 'water' ? `von ${f.litres(goal)}` : `von ${f.num(goal)} g · noch ${f.num(Math.max(0, goal - (value ?? 0)))} g`;
     const reached = goal != null && value >= goal;
+    const plus = h('button', {type: 'button', class: `plus ${cfg.btn}`, 'data-key': `plus-${kind}`, 'aria-label': `${cfg.title} eintragen`,
+      onClick: () => ctx.openSheet('add', {kind}, `plus-${kind}`)}, ctx.icon.plus());
+    const fill = goal != null && h('div', {class: 'bar', 'aria-hidden': 'true'}, h('span', {'data-bar': `amount-${kind}`, style: {width: `${f.ratio(value, goal) * 100}%`}}));
+    if (compact) return h('section', {class: 'card compact', 'aria-label': cfg.title, style: {'--accent': cfg.color}},
+      h('button', {type: 'button', class: 'card-open', 'data-key': `open-${kind}`, 'aria-label': `${cfg.title}: ${shown}, ${goalText}. Details öffnen`,
+        onClick: () => ctx.go('amount', {kind})},
+        h('span', {class: 'card-title'}, h('span', {class: 'ico-dot', style: {background: cfg.color}}, ctx.ico[kind](16)), cfg.title),
+        h('div', {class: 'big-num'}, shown),
+        h('div', {class: 'muted small-text'}, goal == null ? 'Kein Ziel festgelegt' : kind === 'water' ? `von ${f.litres(goal)}` : `von ${f.num(goal)} g`),
+        kind === 'protein' && goal != null && h('div', {class: 'muted small-text'}, `noch ${f.num(Math.max(0, goal - (value ?? 0)))} g`),
+        fill || h('div', {class: 'bar ghost-bar', 'aria-hidden': 'true'}),
+        h('div', {class: 'foot'}, questTag(ctx, s, kind, {goalReached: reached}))),
+      plus);
     return h('section', {class: 'card has-plus', 'aria-label': cfg.title, style: {'--accent': cfg.color}},
       h('button', {type: 'button', class: 'card-open', 'data-key': `open-${kind}`, 'aria-label': `${cfg.title}: ${shown}, ${goalText}. Details öffnen`,
         onClick: () => ctx.go('amount', {kind})},
@@ -84,9 +111,8 @@ function amountCard(kind) {
           questTag(ctx, s, kind, {goalReached: reached})),
         h('div', {class: 'big-num', style: {marginTop: '8px'}}, shown),
         h('div', {class: 'muted'}, goalText),
-        goal != null && h('div', {class: 'bar', 'aria-hidden': 'true'}, h('span', {style: {width: `${f.ratio(value, goal) * 100}%`}}))),
-      h('button', {type: 'button', class: `plus ${cfg.btn}`, 'data-key': `plus-${kind}`, 'aria-label': `${cfg.title} eintragen`,
-        onClick: () => ctx.openSheet('add', {kind}, `plus-${kind}`)}, ctx.icon.plus()));
+        fill),
+      plus);
   };
 }
 
@@ -107,7 +133,7 @@ function amountView(ctx, s, {kind = 'water'}) {
       h('div', {class: 'muted'}, goal == null ? 'Kein Ziel festgelegt' : `Ziel ${kind === 'water' ? f.litres(goal) : f.num(goal) + ' g'}` +
         (kind === 'protein' ? ` · noch ${f.num(Math.max(0, goal - (value ?? 0)))} g` : '')),
       goal != null && h('div', {class: 'bar', role: 'progressbar', 'aria-label': 'Fortschritt zum Tagesziel', 'aria-valuemin': 0, 'aria-valuemax': 100,
-        'aria-valuenow': Math.round(f.ratio(value, goal) * 100)}, h('span', {style: {width: `${f.ratio(value, goal) * 100}%`}}))),
+        'aria-valuenow': Math.round(f.ratio(value, goal) * 100)}, h('span', {'data-bar': `detail-${kind}`, style: {width: `${f.ratio(value, goal) * 100}%`}}))),
     h('div', {class: 'grid2'},
       cfg.quick.map(n => h('button', {type: 'button', class: cfg.btn, 'data-key': `quick-${kind}-${n}`, disabled: ctx.busy(`quick-${kind}`),
         onClick: () => quickAdd(ctx, kind, n)}, `+ ${fmt(n)}`)),
@@ -412,11 +438,29 @@ function profileView(ctx, s) {
       h('label', {class: 'check'}, h('input', {type: 'checkbox', checked: !!t.profile?.reduceMotion, 'data-key': 'motion-toggle', disabled: ctx.busy('motion'),
         onChange: ev => setMotion(ev.target.checked)}), 'Animationen ausschalten'),
       h('p', {class: 'hint'}, 'Statt Feier erscheint dann eine ruhige Meldung. Die Systemeinstellung „Bewegung reduzieren“ wird immer beachtet.')),
+    storageCard(ctx, st),
     VIEWS_EXTRA.dataTools && VIEWS_EXTRA.dataTools(ctx, {}),
     st.mode !== 'local' && h('section', {class: 'card stack'},
       ctx.btn('Abmelden', async () => { await ctx.store.signOut(); }, {class: 'danger full', 'data-key': 'sign-out'})),
     h('p', {class: 'muted', style: {fontSize: '13px'}}, 'Pulse 1.0 · Pip ist noch ein Platzhalter.'));
 }
+/**
+ * Storage choice, moved here from the page header. Switching reloads the page with ?mode=…;
+ * dist/main.js decides what that means. Data is never moved between modes by the UI.
+ */
+function storageCard(ctx, st) {
+  const {h} = ctx;
+  const href = mode => { try { const u = new URL(location.href); u.searchParams.set('mode', mode); u.hash = ''; return u.pathname + u.search; } catch { return `?mode=${mode}`; } };
+  const opt = (mode, title, sub) => h('a', {href: href(mode), class: 'mode-opt', 'data-key': `mode-${mode}`, 'aria-current': st.mode === mode ? 'true' : null},
+    h('strong', {}, title), h('small', {}, sub), st.mode === mode && h('span', {class: 'tag done'}, 'Aktiv'));
+  return h('section', {class: 'card stack', 'aria-labelledby': 'h-storage'},
+    h('h2', {id: 'h-storage', style: {marginTop: 0}}, 'Speicherort'),
+    h('div', {class: 'mode-grid'},
+      opt('local', 'Lokaler Modus', 'Nur auf diesem Gerät'),
+      opt('supabase', 'Supabase', 'Cloud mit Anmeldung')),
+    h('p', {class: 'hint'}, 'Ein Wechsel lädt Pulse neu. Daten werden dabei nicht übertragen. Nutze dafür Export und Import.'));
+}
+
 // Optional extra blocks provided by other modules (data tools).
 export const VIEWS_EXTRA = {};
 

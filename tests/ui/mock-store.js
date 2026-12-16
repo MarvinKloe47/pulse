@@ -270,7 +270,7 @@ export function createMockStore(opts = {}) {
           const prevVersions = st.movement.templates.filter(t => t.id === s.templateRef?.id);
           st.movement.templates.push({id: s.templateRef?.id ?? 'tpl-' + s.id, version: prevVersions.length + 1, title: s.title,
             sportId: s.physio ? null : s.sportId, physio: s.physio, confirmedPhysio: s.physio,
-            blocks: s.blocks.map(b => ({exerciseId: b.exerciseId, exercise: b.exercise, side: b.side ?? null, sets: b.sets.length}))});
+            blocks: s.blocks.map(b => ({exerciseId: b.exerciseId, exercise: b.exercise, side: b.side ?? null, ...(b.pause != null ? {pause: b.pause} : {}), sets: b.sets.length}))});
         }
         return null;
       }

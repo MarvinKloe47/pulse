@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {createStore} from '../../dist/core/store.js';
 import {memoryStorage} from '../../dist/core/adapters.js';
 import {createExerciseEngine} from '../../dist/core/exercise-engine.js';
+import {fakeBackend} from '../integration/fake-supabase.mjs';
 const fly='pulse:9c65fa02cf2596fff811',cable='pulse:a0dffd0c6f8798812355';
 const ok=async p=>{const r=await p;assert.equal(r.ok,true,JSON.stringify(r));return r;};
 async function setup(){let now=new Date('2026-12-01T12:00:00');const clock=()=>now,storage=memoryStorage(),store=await createStore({mode:'local',storage,clock}),engine=await createExerciseEngine({store,clock,cacheStorage:memoryStorage()});
@@ -44,4 +45,15 @@ test('history returns own snapshots and separates warmups, equipment and replace
  const s=await setup(),d=await draft(s);await ok(s.engine.replaceOpenSets(d.id,d.blocks[0].id,cable));const reload=await createStore({mode:'local',storage:s.storage});assert.equal(reload.read().movement.drafts[0].blocks.length,2);reload.dispose();
  await ok(s.engine.finishSession(d.id,{minutes:30}));assert.equal(s.engine.trainingHistory().length,1);assert.equal(s.engine.exerciseHistory(fly,{equipment:'Maschine 04'})[0].workSets[0].kg,'35');assert.equal(s.engine.lastValues(cable),null);assert.equal(s.engine.exerciseHistory(fly,{equipment:'Maschine 05'}).length,0);
  const h=s.engine.trainingHistory();h[0].session.title='Changed';assert.equal(s.engine.trainingHistory()[0].session.title,'Brust');s.engine.dispose();
+});
+
+test('conflicted scheduled input blocks swapping; independent tab values remain intact',async()=>{
+ const s=await setup(),d=await draft(s),other=await createStore({mode:'local',storage:s.storage});const pending=s.engine.scheduleDraft({...d,note:'LOCAL_UNSAVED'},{delayMs:2000});const changed=other.read().movement.drafts[0];changed.note='OTHER_COMMITTED';await ok(other.dispatch({id:randomUUID(),revision:other.read().revision,date:d.date,type:'SESSION_SAVE',payload:{session:changed}}));
+ assert.equal((await s.engine.replaceOpenSets(d.id,d.blocks[0].id,cable)).code,'CONFLICT');assert.equal((await pending).code,'CONFLICT');assert.equal(s.engine.pendingDraft(d.id).note,'LOCAL_UNSAVED');assert.equal(s.engine.drafts()[0].blocks.length,1);assert.equal(s.engine.drafts()[0].note,'OTHER_COMMITTED');s.engine.dispose();other.dispose();
+});
+
+test('Supabase boundary: swap network failure retains state; same ID retry writes exactly once and another client reads it',async()=>{
+ const backend=fakeBackend(),options={mode:'supabase',config:{url:'https://test.invalid',publishableKey:'sb_publishable_fake'},client:backend.client()};const store=await createStore(options);await ok(store.signIn('a@example.invalid','test-password'));const engine=await createExerciseEngine({store,cacheStorage:memoryStorage()});const send=(type,payload)=>store.dispatch({id:randomUUID(),revision:store.read().revision,date:store.read().today,type,payload});await ok(send('MOVEMENT_SETTINGS',{sports:[{id:'gym',name:'Gym',kind:'gym'}],physioEnabled:false,mode:'diary'}));const s={store,engine},d=await draft(s),id=randomUUID();backend.fail('update');assert.equal((await engine.replaceOpenSets(d.id,d.blocks[0].id,cable,{id})).code,'NETWORK');assert.equal(engine.drafts()[0].blocks.length,1);
+ await ok(engine.replaceOpenSets(d.id,d.blocks[0].id,cable,{id}));const revision=store.read().revision;await ok(engine.replaceOpenSets(d.id,d.blocks[0].id,cable,{id}));assert.equal(store.read().revision,revision);
+ const second=await createStore({...options,client:backend.client()});await ok(second.signIn('a@example.invalid','test-password'));assert.equal(second.read().movement.drafts[0].blocks.length,2);engine.dispose();store.dispose();second.dispose();
 });

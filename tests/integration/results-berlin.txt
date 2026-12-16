@@ -1,0 +1,34 @@
+✔ five quests per day, 5000 XP level 11, no bonus for extra amount, remove last qualifying record (178.9101ms)
+✔ neutral paused days, missed planned day breaks streak, historic plan and no-data summaries (4.2405ms)
+✔ all four sport/physio combinations and preservation of old plans (1.4438ms)
+✔ DST dates stay local; future snapshots have no observations (1.3225ms)
+✔ confirmed water, reload, duplicate ID, conflict and undo (22.571ms)
+✔ P05: decimal stock, duplicate ID, edit, withdrawal, skip, restock, reload and inventory cutoff (29.8033ms)
+✔ piece fractions, unit change with history, unknown stock and stock undo (5.5483ms)
+✔ P06: routine persists progress, optional steps, XP revoked and plan history frozen (5.1325ms)
+✔ P07/P08: draft, immutable template, completed session, reuse empty values and pain zero (6.8841ms)
+✔ P10/A11: actual supplied pulse1 fixture migrates once, preserves orphan checks and original (2.0314ms)
+✔ confirmed replace, target account, backup, strict import rejection, reset clears legacy (2.784ms)
+✔ corrupt storage only permits raw export, confirmed recovery; storage quota keeps old data (1.1589ms)
+✔ stale tab reloads rather than overwrites; immutable snapshots and future denial (1.5317ms)
+✔ XP ceiling, removing last entry, idempotency after undo, rest and midnight confirmation (1.3776ms)
+✔ P01/P03 SDK contract: signed out, login, invalid login, switch, logout isolation (20.7637ms)
+✔ P09 SDK contract: revision CAS, timeout after commit and repeat are idempotent (2.2866ms)
+✔ P09 SDK contract: failed write retains confirmed state and pending command, no local fallback (1.245ms)
+✔ read failure never initializes an empty cloud profile (0.453ms)
+✔ late read after logout cannot restore private data (4.5492ms)
+✔ createStore rejects implicit mode, privileged keys and extra config fields (0.6709ms)
+✔ late timeout reconciliation never offers undo that could erase a newer revision (0.9549ms)
+✔ logout waits for outstanding SDK login and clears its eventual session (0.7707ms)
+✔ confirmed cloud RESET deletes only own expected revision and ends local session (1.5739ms)
+﹣ P02/P03/P09: two real sessions, anonymous denial and CAS (0.5364ms) # SKIP
+✔ complete local core day, reload, next-day empty lists with stock and templates retained (39.1397ms)
+✔ SQL migration and real PostgreSQL RLS in isolated in-memory test database (895.9357ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 1043.5861

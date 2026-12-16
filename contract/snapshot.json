@@ -1,0 +1,11 @@
+{
+  "revision": 7, "date":"2026-12-15", "today":"2026-12-15", "error":null,
+  "profile":{"name":"Marvin","reduceMotion":false},
+  "plan":{"waterMl":2000,"proteinG":120,"active":["water","protein","supplement","movement","evening"],"slots":[
+    {"id":"s1","area":"supplement","label":"Morgens","time":"08:00","weekdays":[1,2,3,4,5,6,7]},
+    {"id":"s2","area":"supplement","label":"Abends","time":"19:00","weekdays":[1,2,3,4,5,6,7]},
+    {"id":"e1","area":"evening","label":"Lesen","time":null,"weekdays":[1,2,3,4,5,6,7]}]},
+  "day":{"entries":[{"id":"p1","kind":"protein","amount":85,"time":"13:00","note":""},{"id":"m1","kind":"physio","amount":15,"time":"14:00","note":"Übungen"}],"rest":false,"checked":["s1"],"waterMl":0,"proteinG":85,"minutes":15},
+  "quests":{"water":false,"protein":true,"supplement":false,"movement":true,"evening":false},
+  "xp":3850,"level":8,"levelXP":350,"streak":7,"badges":["week"]
+}

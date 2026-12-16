@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"test":"node --test ../../tests/core/*.test.mjs ../../tests/integration/*.test.mjs","bundle":"esbuild node_modules/@supabase/supabase-js/dist/index.mjs --bundle --format=esm --platform=browser --outfile=vendor/supabase.js --legal-comments=eof"},"dependencies":{"@supabase/supabase-js":"2.120.1"},"devDependencies":{"esbuild":"0.28.2"}}

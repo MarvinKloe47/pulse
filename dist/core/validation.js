@@ -54,19 +54,27 @@ export function planValid(p,products,{frozen=false}={}) {
  }
 }
 export function exerciseValid(e) {
- keys(e,['id','name','area','equipment','metric','archived']);assert(id(e.id)&&text(e.name,100)&&e.name.trim()&&text(e.area,100)&&text(e.equipment,100)&&bool(e.archived));
+ keys(e,['id','name','area','equipment','metric','archived','catalogId','nameDe','nameEn','searchTerms','muscleGroup','secondaryMuscles','description','descriptionEn','source','licenses','translationStatus','metricSource']);assert(id(e.id)&&text(e.name,100)&&e.name.trim()&&text(e.area,100)&&text(e.equipment,100)&&bool(e.archived));
  assert(['kgReps','reps','holdSec','durationSec','distanceTime'].includes(e.metric));
+ for(const field of ['catalogId','nameDe','nameEn','muscleGroup','translationStatus','metricSource'])if(e[field]!==undefined)assert(text(e[field],200));
+ for(const field of ['description','descriptionEn'])if(e[field]!==undefined)assert(text(e[field],12000));
+ for(const field of ['searchTerms','secondaryMuscles'])if(e[field]!==undefined)assert(Array.isArray(e[field])&&e[field].length<=100&&e[field].every(s=>text(s,1000)));
+ if(e.source!==undefined){keys(e.source,['provider','id','url','version']);for(const field of ['provider','id','url','version'])assert(text(e.source[field],2000));assert(safeURL(e.source.url));}
+ if(e.licenses!==undefined){assert(Array.isArray(e.licenses)&&e.licenses.length<=10);for(const l of e.licenses){keys(l,['name','url','author','sourceUrl','modified']);assert(text(l.name,200)&&text(l.author,2000)&&safeURL(l.url)&&safeURL(l.sourceUrl)&&bool(l.modified));}}
 }
+function safeURL(s){try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&s.length<=2000;}catch{return false;}}
 export function blocksValid(blocks,exercises,{session=false,finish=false}={}) {
  assert(Array.isArray(blocks)&&blocks.length<=1000);
  const setIds=new Set();
  const blockIds=new Set();
  for(const b of blocks) {
-  keys(b,['id','exerciseId','exercise','side','targets','pause',...(session?['sets']:[])]);
+  keys(b,['id','exerciseId','exercise','side','targets','pause','equipmentConfig','setCount',...(session?['sets']:[])]);
   if(b.id!==undefined){assert(id(b.id)&&!blockIds.has(b.id));blockIds.add(b.id);}
   assert(id(b.exerciseId)&&exercises.some(e=>e.id===b.exerciseId));exerciseValid(b.exercise);
   assert(b.exercise.id===b.exerciseId);
   if(b.side!=null)assert(['left','right','both'].includes(b.side));
+  if(b.equipmentConfig!=null)assert(text(b.equipmentConfig,100));
+  if(b.setCount!==undefined)assert(integer(b.setCount,100));
   if(b.pause!=null)assert(integer(b.pause,86400,0));
   if(b.targets!=null){keys(b.targets,['kg','reps','seconds','metres']);if(b.targets.kg!=null)decimal(b.targets.kg,'kg',false);for(const k of ['reps','seconds','metres'])if(b.targets[k]!=null)assert(integer(b.targets[k],999999));}
   if(session) {
@@ -100,7 +108,7 @@ export function templateValid(t,movement) {
  blocksValid(t.blocks,movement.exercises);
 }
 export function sessionValid(s,movement) {
- keys(s,['id','date','templateRef','occurrenceId','sportId','physio','title','type','startedAt','minutes','blocks','pain','note']);
+ keys(s,['id','date','templateRef','occurrenceId','sportId','physio','title','type','startedAt','minutes','blocks','pain','note','restTimer']);
  assert(id(s.id)&&validDate(s.date)&&text(s.title,100)&&bool(s.physio));
  assert(['workout','practice','match','individual','therapy'].includes(s.type));
  assert(s.physio?s.sportId===null:id(s.sportId));
@@ -108,7 +116,24 @@ export function sessionValid(s,movement) {
  assert(s.startedAt===null||typeof s.startedAt==='string'&&!isNaN(Date.parse(s.startedAt)));
  assert(s.occurrenceId==null);if(s.templateRef!=null){keys(s.templateRef,['id','version']);assert(movement.templates.some(t=>t.id===s.templateRef.id&&t.version===s.templateRef.version));}
  if(s.pain)for(const k of Object.keys(s.pain)) {assert(['leftBefore','rightBefore','leftAfter','rightAfter'].includes(k));assert(s.pain[k]===null||integer(s.pain[k],10,0));}
+ if(s.restTimer!=null){const t=s.restTimer;keys(t,['id','startedAt','endsAt','seconds']);assert(id(t.id)&&integer(t.seconds,3600));assert(typeof t.startedAt==='string'&&typeof t.endsAt==='string'&&Number.isFinite(Date.parse(t.startedAt))&&Date.parse(t.endsAt)-Date.parse(t.startedAt)===t.seconds*1000);}
  blocksValid(s.blocks,movement.exercises,{session:true});
+}
+export function weekItemsValid(items,m){
+ assert(unique(items)&&items.length<=100);
+ for(const i of items){
+  keys(i,['id','sourceDate','sourceId','weekday','title','kind','sportId','physio','selected','physioApproved','blocks','time','disabledFrom']);
+  assert(id(i.id)&&(i.sourceDate===null||validDate(i.sourceDate))&&(i.sourceId===null||id(i.sourceId))&&integer(i.weekday,7)&&text(i.title,100)&&i.title.trim());
+  assert(['session','rest'].includes(i.kind)&&bool(i.physio)&&bool(i.selected)&&bool(i.physioApproved)&&timeValid(i.time));
+  assert(i.sportId===null||id(i.sportId));if(i.physio)assert(i.sportId===null);
+  if(i.kind==='rest')assert(!i.physio&&i.sportId===null&&i.blocks.length===0);
+  if(i.disabledFrom!==undefined)assert(validDate(i.disabledFrom));blocksValid(i.blocks,m.exercises);
+ }
+}
+function weekStateValid(m){
+ m.favorites??=[];m.weekProposal??=null;m.weekPlan??=null;m.weekPlanHistory??=[];assert(unique(m.favorites)&&m.favorites.every(id));assert(Array.isArray(m.weekPlanHistory)&&m.weekPlanHistory.length<=1000);
+ if(m.weekProposal){const p=m.weekProposal;keys(p,['id','sourceRevision','sourceFingerprint','sourceDates','items','createdAt']);assert(id(p.id)&&Number.isSafeInteger(p.sourceRevision)&&text(p.sourceFingerprint,200)&&unique(p.sourceDates)&&p.sourceDates.length===7&&p.sourceDates.every(validDate));assert(typeof p.createdAt==='string'&&Number.isFinite(Date.parse(p.createdAt)));weekItemsValid(p.items,m);}
+ for(const p of [...m.weekPlanHistory,...(m.weekPlan?[m.weekPlan]:[])]){keys(p,['id','sourceProposalId','effectiveFrom','validUntil','items','createdAt']);assert(id(p.id)&&id(p.sourceProposalId)&&validDate(p.effectiveFrom)&&(p.validUntil==null||validDate(p.validUntil))&&typeof p.createdAt==='string'&&Number.isFinite(Date.parse(p.createdAt)));weekItemsValid(p.items,m);assert(p.items.length>0&&p.items.every(i=>i.selected));}
 }
 export function validateState(p) {
  noCredentials(p);keys(p,['profile','plan','planHistory','products','movement','days','inventoryEvents','commandIds']);
@@ -118,13 +143,14 @@ export function validateState(p) {
  assert(Array.isArray(p.planHistory));let last='';
  for(const h of p.planHistory){keys(h,['effectiveFrom','profile','plan']);assert(validDate(h.effectiveFrom)&&h.effectiveFrom>last);last=h.effectiveFrom;profileValid(h.profile);planValid(h.plan,p.products);}
  const m=p.movement;m.settings??=empty().movement.settings;m.proposal??=null;settingsValid(m.settings);
- keys(m,['settings','exercises','templates','drafts','occurrences','proposal','series']);
+ keys(m,['settings','exercises','templates','drafts','occurrences','proposal','series','favorites','weekProposal','weekPlan','weekPlanHistory']);
  for(const k of ['exercises','templates','drafts','occurrences','series'])m[k]??=[];
  assert(unique(m.exercises)&&unique(m.drafts));for(const e of m.exercises)exerciseValid(e);
  assert(Array.isArray(m.templates)&&new Set(m.templates.map(t=>`${t.id}:${t.version}`)).size===m.templates.length);
  for(const t of m.templates)templateValid(t,m);for(const s of m.drafts)sessionValid(s,m);
  // Release 1.0 does not accept dormant scheduler state via import.
  assert(m.occurrences.length===0&&m.series.length===0&&m.proposal===null);
+ weekStateValid(m);
  assert(p.days&&typeof p.days==='object'&&!Array.isArray(p.days));assert(Object.keys(p.days).length<=36600);
  const entryIds=new Set();
  for(const [date,d] of Object.entries(p.days)) {

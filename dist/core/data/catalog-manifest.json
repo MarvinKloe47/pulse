@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "version": "3df370dadde87255b5899c1e2cfcaf18666ca3d1c7cc8272c0741ad6c88d2a8c",
+  "normalizedSha256": "09f105ea780e75dbb650abe4b0df17c12ce649f2a35e6fe9a400f5a02c6e1c37",
+  "sourceRows": 986,
+  "pulseEntries": 62,
+  "entries": 675,
+  "images": 24,
+  "omittedLicense": 14,
+  "omittedDescription": 11,
+  "upstream": "https://wger.de/api/v2/exerciseinfo/",
+  "retrievedAt": "2026-12-16T08:44:19.509Z"
+}

@@ -1,5 +1,6 @@
 import {assert,fail,clone,integer,entryValid,freezePlan,quests,versionAt,dayEmpty} from './model.js';
 import {productValid,profileValid,planValid,decimal,decimalString,settingsValid,exerciseValid,templateValid,sessionValid,blocksValid} from './validation.js';
+import {applyExerciseCommand} from './exercise-commands.js';
 
 const upsert = (arr,item) => {const i=arr.findIndex(x=>x.id===item.id);if(i<0)arr.push(clone(item));else arr[i]=clone(item);};
 const consumed = (i,product,date,anchor) => i?.status==='taken'&&i.inventoryAnchor===anchor&&(!product.stockSince||date>=product.stockSince)?decimal(i.amount,product.unit,false):0;
@@ -90,7 +91,9 @@ export function applyCommand(p,c,{today,now,timezone}) {
   p.inventoryEvents.push({id:c.id,productId:product.id,date,delta,kind:'intake',slotId:slot.id});break;
  }
  case 'MOVEMENT_SETTINGS': {
-  assert(date===today);settingsValid(v);movement.settings=clone(v);p.profile.setupComplete=true;
+  assert(date===today);settingsValid(v);
+  if(movement.weekPlan)for(const item of movement.weekPlan.items)if(item.physio&&!v.physioEnabled||item.kind==='session'&&!item.physio&&!v.sports.some(s=>s.id===item.sportId))item.disabledFrom??=today;
+  movement.settings=clone(v);p.profile.setupComplete=true;
   p.plan.active=p.plan.active.filter(a=>a!=='movement');if(v.sports.length||v.physioEnabled)p.plan.active.push('movement');
   setPlanVersion(p,today);updateTodayPlan(p,today);break;
  }
@@ -117,7 +120,7 @@ export function applyCommand(p,c,{today,now,timezone}) {
   if(session.pain)e.physio=clone(session.pain);d.entries.push(e);movement.drafts=movement.drafts.filter(x=>x.id!==session.id);
   if(v.saveTemplate) {
    // Caller supplies explicit template metadata; actual values and checked sets never become targets.
-   assert(typeof v.saveTemplate==='object');const t=clone(v.saveTemplate);t.blocks=session.blocks.map(({sets,...b})=>b);
+   assert(typeof v.saveTemplate==='object');const t=clone(v.saveTemplate);t.blocks=session.blocks.map(({sets,...b})=>({...b,setCount:Math.max(1,Math.min(100,sets.length))}));
    templateValid(t,movement);assert(t.version===Math.max(0,...movement.templates.filter(x=>x.id===t.id).map(x=>x.version))+1,'CONFLICT');movement.templates.push(t);
   }
   break;
@@ -126,7 +129,7 @@ export function applyCommand(p,c,{today,now,timezone}) {
   assert(v.status==='discarded');assert(movement.drafts.some(s=>s.id===v.sessionId&&s.date===date));
   movement.drafts=movement.drafts.filter(s=>s.id!==v.sessionId);break;
  }
- default: fail('INVALID');
+ default: if(!applyExerciseCommand(p,c,{today,now,timezone}))fail('INVALID');
  }
  return p;
 }

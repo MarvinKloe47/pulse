@@ -86,4 +86,14 @@ INVALID, FUTURE, AUTH, CONFIG, CONFLICT, STORAGE, NETWORK, CORRUPT, EXPIRED aus 
 
 Die Startbibliothek aus Remote-Commit `2b93cda` wird als Daten extrahiert, nicht als Frontend-Merge übernommen. Aktuelle Quellenentscheidung und Lizenzdetails werden in `docs/exercise-sources.md` dokumentiert. Vertragserweiterungen additiv; eventuelle Änderungen an diesem Vertrag ausdrücklich im Änderungsverlauf unten vermerken.
 
-Änderungsverlauf: v1 – erster verbindlicher Schnittstellenstand zur parallelen UI-Arbeit.
+## Ergänzungen v1.1
+
+`pendingDraft(sessionId)` liefert den noch nicht gespeicherten Entwurf oder null. `saveWeekProposal({proposalId,items},options?)` speichert die bearbeitete Vorschau, ohne einen Plan zu aktivieren. `weekPlan()` enthält den aktuellen bearbeitbaren Plan; vergangene Planversionen bleiben im Export erhalten. Deaktivieren eines Sports/Physio beendet dessen zukünftige Vorkommen; bloßes Wiederanschalten aktiviert alte Vorkommen nicht erneut.
+
+Autosave merkt sich die Revision beim ersten zusammengefassten Aufruf. Auch nach `store.refresh()` darf eine wartende Änderung fremde Änderungen nicht überschreiben: CONFLICT bleibt zur manuellen Auflösung stehen. `pendingDraft()` hilft der UI beim Erhalt der Eingabe. Lange geöffnete Formulare sollten ihre ursprüngliche `options.revision` ausdrücklich übergeben. Favoriten, Mehrfachauswahl und Timer flushen vorher anstehende Entwürfe.
+
+Undo bleibt ein Storebefehl: `store.dispatch({id:crypto.randomUUID(),revision:store.read().revision,date:store.read().today,type:'UNDO',payload:{token:result.undoToken}})`. Das Token gilt zehn Sekunden und nur für die unmittelbar folgende Revision. Vor Undo anstehende Entwürfe ausdrücklich flushen oder verwerfen; kein automatisches Undo über konkurrierende Revisionen hinweg.
+
+Öffentliche Bilder werden anhand der Katalog-ID aufgelöst, nicht in private Cloud-JSON kopiert. Eigene Übungen haben `source.provider:'user'` und dürfen `source.url:null` liefern. Katalogdaten haben Quellenlinks. `duration()` verwendet bei Entwürfen Zeitstempel, bei abgeschlossenen Einheiten die bestätigte Dauer. Lizenzangaben aus `licenses` und `images` müssen im Frontend zugänglich sein. Der Snapshot umfasst 675 Einträge und 24 lokale Bilder; die 62 ursprünglichen Vorgaben besitzen mangels Quelle keine Beschreibung.
+
+Änderungsverlauf: v1 – erster verbindlicher Schnittstellenstand zur parallelen UI-Arbeit; v1.1 – additive Entwurfs-/Vorschau-Methoden, Revisions- und Lizenzdarstellung präzisiert. Keine Änderung an Claudes Frontend.

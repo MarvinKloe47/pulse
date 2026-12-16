@@ -1,4 +1,5 @@
 import {createStore} from './core/store.js';
+import {createExerciseEngine} from './core/exercise-engine.js';
 import {mount} from './ui/app.js';
 const root=document.querySelector('#app');
 // Clear implicit confirmation tokens before any configuration/network error.
@@ -19,8 +20,11 @@ try {
   if(options.mode==='supabase'&&!isSecureContext)throw Object.assign(new Error(),{code:'HTTPS'});
   document.querySelectorAll('#storage-mode a').forEach(a=>{if(a.dataset.mode===options.mode)a.setAttribute('aria-current','page');});
   const store=await createStore(options);
-  const unmount=mount(root,store);
-  addEventListener('pagehide',event=>{if(!event.persisted){unmount();store.dispose();}},{once:true});
+  const engine=await createExerciseEngine({store});
+  let unmount;
+  try { unmount=mount(root,store,engine); } catch(error) { engine.dispose();store.dispose();throw error; }
+  const cleanup=event=>{if(!event.persisted){removeEventListener('pagehide',cleanup);unmount();engine.dispose();store.dispose();}};
+  addEventListener('pagehide',cleanup);
 } catch (error) {
   root.replaceChildren();
   const main=document.createElement('main');main.style.padding='24px';

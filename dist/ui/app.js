@@ -32,7 +32,7 @@ const NAV = [
   {view: 'profile', label: 'Profil', icon: ico.profile, also: ['modules']}
 ];
 
-export function mount(root, store) {
+export function mount(root, store, engine) {
   ensureCss();
   const ui = freshUi();
   const timers = new Set();
@@ -215,7 +215,7 @@ export function mount(root, store) {
 
   // ---- shared building blocks for views ----
   const ctx = {
-    store, ui, h, f, pip, icon, ico, snap, todaySnap, status, today, selectedDate, reduced,
+    store, engine, ui, h, f, pip, icon, ico, snap, todaySnap, status, today, selectedDate, reduced,
     form, dropForm, input, textarea, labeled, fieldError, go, back, openSheet, closeSheet, setDate, run, render: () => render(),
     announce, errorToast,
     btn(label, onClick, attrs = {}) { return h('button', {type: 'button', ...attrs, onClick}, label); },

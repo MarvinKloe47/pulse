@@ -6,7 +6,7 @@ export function h(tag, props, ...children) {
     for (const [k, v] of Object.entries(props)) {
       if (v == null || v === false) continue;
       if (k === 'class') el.className = v;
-      else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k === 'style' && typeof v === 'object') { for (const [sk, sv] of Object.entries(v)) sk.startsWith('--') ? el.style.setProperty(sk, sv) : (el.style[sk] = sv); }
       else if (k === 'dataset') Object.assign(el.dataset, v);
       else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
       else if (k === 'value') el.value = v;
@@ -38,7 +38,7 @@ export function svg(tag, attrs = {}, ...children) {
 
 /**
  * Pip placeholder. The Figma original (node 1:2) could not be exported in this environment;
- * replace dist/ui/assets/pip.svg with the exported vector and keep the same API.
+ * replace the SVG below with the exported vector (stored locally, no external URL) and keep the same API.
  * The placeholder is visibly marked so it is never mistaken for the final asset.
  */
 export function pip({size = 64, mood = 'happy', headband = '#D1FC65'} = {}) {

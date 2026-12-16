@@ -8,6 +8,10 @@ import * as f from './format.js';
 import {VIEWS, SHEETS} from './registry.js';
 // Feature modules register their views and sheets on import.
 import './views-core.js';
+import './views-movement.js';
+import './views-supplements.js';
+import './views-evening.js';
+import './views-week.js';
 
 let cssLoaded = false;
 function ensureCss() {
@@ -32,6 +36,7 @@ export function mount(root, store) {
   const live = h('div', {class: 'sr', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true'});
   const view = h('div');
   root.classList.add('pulse');
+  if (!root.hasAttribute('lang')) root.setAttribute('lang', 'de');
   root.replaceChildren(view, live);
   const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
@@ -64,7 +69,7 @@ export function mount(root, store) {
     const fm = form(formId);
     return h('input', {type: 'text', ...attrs, value: fm[name] ?? '', 'data-key': `${formId}.${name}`,
       'aria-invalid': ui.errors[`${formId}.${name}`] ? 'true' : null,
-      onInput: e => { fm[name] = e.target.value; fm._dirty = true; }});
+      onInput: e => { fm[name] = e.target.value; fm._dirty = true; attrs.onInput?.(e); }});
   }
   function textarea(formId, name, attrs = {}) {
     const fm = form(formId);

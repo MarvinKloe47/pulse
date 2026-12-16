@@ -288,3 +288,337 @@ for (const width of [320, 390, 430]) {
     });
   }
 }
+
+// ======================= Phase 2: Pflichtfelder aus Abschnitt 02 =======================
+const nextDay = (iso, n = 1) => { const [y, m, d] = iso.split('-').map(Number); const x = new Date(y, m - 1, d + n, 12);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const product = (t, id) => t.snap().products.find(p => p.id === id);
+
+// ---------- Supplements ----------
+test('P05/A06 take with own amount, reopen gives stock back, skip consumes nothing', async () => {
+  const t = await setup();
+  await t.click('open-supp');
+  await t.click('intake-slot-a-take'); await settle(30);
+  eq(product(t, 'prod-a').stock, '3', 'one capsule withdrawn');
+  eq(t.commands.at(-1).payload.amount, '1', 'amount as decimal string');
+  await t.click('intake-slot-a-open'); await settle(30);
+  eq(product(t, 'prod-a').stock, '4', 'withdrawal reverted');
+  await t.click('intake-slot-a-skip'); await settle(30);
+  eq(product(t, 'prod-a').stock, '4', 'skip consumes nothing');
+  await t.type('intake-slot-b.amount', '1,5');
+  await t.click('intake-slot-b-take'); await settle(30);
+  eq(product(t, 'prod-b').stock, '9', '10.5 − 1.5 = 9');
+  eq(t.snap().quests.supplement, true, 'all slots documented, skipped counts');
+  t.unmount();
+});
+
+test('A25 piece units reject fractions; STOCK_LOW offers count or unknown, nothing silently cut', async () => {
+  const t = await setup();
+  await t.click('open-supp');
+  await t.type('intake-slot-a.amount', '0,5');
+  await t.click('intake-slot-a-take');
+  assert(/Ganze Stückzahl/.test(t.text()), 'fraction rejected');
+  eq(t.commands.length, 0);
+  await t.type('intake-slot-a.amount', '9');
+  await t.click('intake-slot-a-take'); await settle(30);
+  assert(/Nicht genug Vorrat/.test(t.text()), 'STOCK_LOW explained');
+  eq(product(t, 'prod-a').stock, '4', 'stock untouched');
+  await t.click('intake-slot-a-count');
+  await t.type('stock-count.amount', '30');
+  await t.click('sheet-save'); await settle(30);
+  eq(product(t, 'prod-a').stock, '30');
+  await t.click('intake-slot-a-take'); await settle(30);
+  eq(product(t, 'prod-a').stock, '21', 'booking possible after counting');
+  t.unmount();
+});
+
+test('A23 refill: low warning, preview 4 + 30 = 34 before confirming, warning gone', async () => {
+  const t = await setup();
+  assert(/Testkapseln A: Bald leer/.test(t.text()), 'warning on Heute');
+  await t.click('nav-shelf');
+  await t.click('prod-prod-a');
+  assert(/Bald leer/.test(t.text()));
+  await t.click('stock-add');
+  assert(/4 \+ 30 = 34/.test(t.$('.pulse-sheet').innerText), 'preview from pack size');
+  eq(product(t, 'prod-a').stock, '4', 'preview changes nothing');
+  await t.click('sheet-save'); await settle(30);
+  eq(product(t, 'prod-a').stock, '34');
+  eq(t.commands.at(-1).payload, {productId: 'prod-a', mode: 'add', amount: '30'});
+  assert(!/Bald leer/.test(t.text()), 'warning recalculated');
+  t.unmount();
+});
+
+test('product with label text, own plan slot and unit lock; empty label shows "Nicht hinterlegt"', async () => {
+  const t = await setup({scenario: 'empty'});
+  await t.click('setup-later');
+  await t.click('nav-shelf');
+  await t.click('prod-new');
+  await t.type('product-new.name', 'Testpulver');
+  t.key('product-new.unit').value = 'g'; t.key('product-new.unit').dispatchEvent(new Event('change'));
+  await t.type('product-new.stock', '10,5');
+  await t.type('product-new.lowAt', '2');
+  await t.click('sheet-save'); await settle(40);
+  const p = t.snap().products[0];
+  eq([p.name, p.unit, p.stock, p.lowAt, p.labelText], ['Testpulver', 'g', '10.5', '2', '']);
+  assert(/Nicht hinterlegt/.test(t.text()), 'no invented recommendation');
+  await t.click('slot-new');
+  await t.type(`slot-new.amount`, '1,5');
+  await t.type(`slot-new.time`, '08:00');
+  await t.click('slot-new-wd-6'); await t.click('slot-new-wd-7');
+  await t.click('sheet-save'); await settle(40);
+  const slot = t.snap().plan.slots[0];
+  eq([slot.area, slot.productId, slot.amount, slot.time, slot.weekdays], ['supplement', p.id, '1.5', '08:00', [1, 2, 3, 4, 5]]);
+  await t.click('prod-edit');
+  assert(t.key(`product-${p.id}.unit`).disabled, 'unit locked after creation');
+  t.unmount();
+});
+
+// ---------- Abendroutine ----------
+test('P06/A19 routine: step 1 done, reload resumes at step 2, optional step does not block', async () => {
+  let store;
+  const t = await setup({before: s => { store = s; }});
+  await t.click('run-routine-rt-1');
+  assert(/Schritt 1 von 3/.test(t.text()));
+  await t.click('step-done'); await settle(30);
+  assert(/Schritt 2 von 3/.test(t.text()), 'moves on after saving');
+  t.unmount();
+  // reload with the same store
+  const root = document.createElement('div'); document.querySelector('#host').replaceChildren(root);
+  const {mount} = await import('../../dist/ui/app.js');
+  const un = mount(root, store); await settle();
+  assert(/Weiter bei Schritt 2/.test(root.innerText), 'resume offered after reload');
+  root.querySelector('[data-key="run-routine-rt-1"]').click(); await settle(40);
+  root.querySelector('[data-key="step-done"]').click(); await settle(60);
+  eq(store.read().quests.evening, true, 'required steps done, optional open');
+  un();
+});
+
+test('routine editor: name, three steps with product and note, reorder, at least one required', async () => {
+  const t = await setup({scenario: 'empty'});
+  await t.click('setup-later');
+  t.store._control.patch(st => { st.plan.active.push('evening'); }); await settle();
+  await t.click('routine-create');
+  await t.type('routine-new.name', 'Mein Abend');
+  const id0 = t.$('[data-key^="step-title-"]').dataset.key.slice(11);
+  await t.type(`step-title-${id0}`, 'Zähne putzen');
+  await t.click('step-add');
+  const id1 = [...t.root.querySelectorAll('[data-key^="step-title-"]')][1].dataset.key.slice(11);
+  await t.type(`step-title-${id1}`, 'Gesicht reinigen');
+  await t.type(`step-productName-${id1}`, 'Testreiniger');
+  await t.type(`step-note-${id1}`, 'Lauwarm');
+  await t.click('step-add');
+  const id2 = [...t.root.querySelectorAll('[data-key^="step-title-"]')][2].dataset.key.slice(11);
+  await t.type(`step-title-${id2}`, 'Lesen');
+  await t.click(`step-req-${id2}`);
+  await t.click(`step-up-${id1}`);
+  eq(document.activeElement?.dataset.key, `step-down-${id1}`, 'focus stays on the moved step (up is disabled at the top)');
+  await t.click('routine-save'); await settle(40);
+  const r = t.snap().plan.routines[0];
+  eq(r.name, 'Mein Abend');
+  eq(r.steps.map(x => x.title), ['Gesicht reinigen', 'Zähne putzen', 'Lesen']);
+  eq([r.steps[0].productName, r.steps[0].note, r.steps[2].required], ['Testreiniger', 'Lauwarm', false]);
+  t.unmount();
+});
+
+test('routine without any required step is refused', async () => {
+  const t = await setup();
+  await t.click('open-routine-rt-1'); await t.click('routine-edit');
+  for (const id of ['st-1', 'st-2']) await t.click(`step-req-${id}`);
+  await t.click('routine-save');
+  assert(/Pflicht sein/.test(t.text()));
+  eq(t.commands.length, 0);
+  t.unmount();
+});
+
+// ---------- Sport ----------
+test('P07/A28/A29 chest training with Butterfly: draft survives reload, finish once, template restarts with empty sets and last values', async () => {
+  let store;
+  const t = await setup({today: '2026-12-14', before: s => { store = s; }});
+  await t.click('move-start');
+  await t.click('new-sp-gym'); await settle(40);
+  await t.type('ses-title', 'Brusttraining');
+  await t.click('ses-add-ex');
+  await t.type('exercise.name', 'Butterfly');
+  await t.type('exercise.equipment', 'Maschine 04');
+  await t.click('ex-create'); await settle(60);
+  const set = t.$('[data-key^="done-"]').dataset.key.slice(5);
+  await t.type(`set-${set}-kg`, '40');
+  await t.type(`set-${set}-reps`, '12');
+  await t.click(`done-${set}`); await settle(60);
+  const draft = store.read().movement.drafts[0];
+  eq([draft.title, draft.blocks[0].exercise.name, draft.blocks[0].sets[0].kg, draft.blocks[0].sets[0].reps, draft.blocks[0].sets[0].done], ['Brusttraining', 'Butterfly', '40', 12, true]);
+  eq(store.read().xp, 3850, 'no XP for a draft (seed: 3750 + protein + physio)');
+  t.unmount();
+  const root = document.createElement('div'); document.querySelector('#host').replaceChildren(root);
+  const {mount} = await import('../../dist/ui/app.js');
+  const un = mount(root, store); await settle();
+  const resume = root.querySelector(`[data-key="resume-${draft.id}"]`);
+  assert(resume, 'Training fortsetzen offered');
+  resume.click(); await settle();
+  eq(root.querySelector(`[data-key="set-${set}-kg"]`).value, '40', 'values restored');
+  const min = root.querySelector('[data-key="ses-minutes"]'); min.value = '45'; min.dispatchEvent(new Event('input'));
+  root.querySelector('[data-key="ses-template"]').click();
+  root.querySelector('[data-key="ses-finish"]').click(); await settle(120);
+  const e = store.read().day.entries.find(x => x.id === draft.id);
+  eq([e.kind, e.amount], ['training', 45], 'one training entry');
+  eq(store.read().movement.templates.length, 1, 'template saved');
+  // next week
+  store._control.setToday('2026-12-21'); await settle();
+  root.querySelector('[data-key="nav-today"]').click(); await settle();
+  root.querySelector('[data-key="move-start"]').click(); await settle();
+  const tpl = root.querySelector('[data-key^="tpl-"]');
+  assert(tpl && /Brusttraining starten/.test(tpl.textContent), 'template offered');
+  tpl.click(); await settle(80);
+  assert(/Butterfly/.test(root.innerText), 'exercise ready');
+  const kg = root.querySelector('[data-key$="-kg"]');
+  eq(kg.value, '', 'today empty');
+  eq(kg.placeholder, '40', 'previous value next to it');
+  assert(/Letztes Mal/.test(root.innerText) && /40 kg × 12 Wdh\./.test(root.innerText), 'last values shown');
+  assert(!root.querySelector('[aria-pressed=true].set-done'), 'no checks carried over');
+  eq(store.read('2026-12-14').day.entries.find(x => x.id === draft.id).amount, 45, 'history unchanged');
+  un();
+});
+
+test('set cannot be checked with incomplete values; unchecked filled sets need confirmation at finish', async () => {
+  const t = await setup();
+  await t.click('move-start'); await t.click('new-sp-gym'); await settle(40);
+  await t.click('ses-add-ex'); await t.type('exercise.name', 'Bankdrücken'); await t.click('ex-create'); await settle(60);
+  const set = t.$('[data-key^="done-"]').dataset.key.slice(5);
+  await t.type(`set-${set}-kg`, '2,5,5');
+  await t.click(`done-${set}`);
+  assert(/Bitte alle Werte gültig/.test(t.text()));
+  await t.type(`set-${set}-kg`, '0');
+  await t.type(`set-${set}-reps`, '10');
+  await t.type('ses-minutes', '20');
+  await t.click('ses-finish'); await settle(40);
+  assert(/nicht abgehakt/.test(t.text()), 'warns about filled but unchecked set');
+  await t.click('ses-finish'); await settle(120);
+  eq(t.snap().day.entries.filter(e => e.kind === 'training').length, 1);
+  t.unmount();
+});
+
+// ---------- Physio ----------
+test('P08/A08 physio only: pain 0 and empty stay distinct, 11 rejected; hiding physio keeps history', async () => {
+  const t = await setup({scenario: 'empty'});
+  await t.click('physio-toggle');
+  await t.click('setup-save'); await settle(60);
+  assert(!t.key('move-start'), 'no sport entry without sports');
+  await t.click('move-physio');
+  await t.type('physio.minutes', '15');
+  await t.type('physio.leftBefore', '0');
+  await t.type('physio.rightBefore', '11');
+  await t.click('sheet-save');
+  assert(/0 bis 10/.test(t.$('.pulse-sheet').innerText), '11 rejected');
+  eq(t.commands.filter(c => c.type === 'ADD').length, 0);
+  await t.type('physio.rightBefore', '');
+  await t.type('physio.name', 'Schienbein');
+  await t.click('sheet-save'); await settle(40);
+  const e = t.snap().day.entries[0];
+  eq([e.kind, e.amount, e.physio.leftBefore, e.physio.rightBefore, e.note], ['physio', 15, 0, null, 'Schienbein']);
+  await t.click('nav-week');
+  assert(/L 0→–, R –→–/.test(t.text()), 'week shows recorded values with date');
+  await t.click('nav-profile'); await t.click('open-modules');
+  await t.click('physio-toggle'); await t.click('setup-save'); await settle(60);
+  eq(t.snap().movement.settings.physioEnabled, false);
+  eq(t.snap().day.entries.length, 1, 'history kept');
+  await t.click('nav-today');
+  assert(!t.key('move-physio'), 'physio entry hidden');
+  t.unmount();
+});
+
+test('physio session with own exercise sequence and pain before/after', async () => {
+  const t = await setup();
+  await t.click('move-start'); await t.click('new-physio'); await settle(40);
+  await t.type('pain-leftBefore', '3');
+  await t.click('ses-add-ex'); await t.type('exercise.name', 'Wadenheben'); await t.click('ex-create'); await settle(60);
+  const set = t.$('[data-key^="done-"]').dataset.key.slice(5);
+  await t.type(`set-${set}-reps`, '15'); await t.click(`done-${set}`); await settle(40);
+  await t.type('pain-leftAfter', '1');
+  await t.type('ses-minutes', '12');
+  await t.click('ses-template');
+  await t.click('ses-finish'); await settle(150);
+  const e = t.snap().day.entries.find(x => x.kind === 'physio' && x.details);
+  eq([e.amount, e.details.pain.leftBefore, e.details.pain.leftAfter, e.details.pain.rightBefore], [12, 3, 1, null]);
+  assert(t.snap().movement.templates.some(x => x.physio), 'physio template saved');
+  t.unmount();
+});
+
+test('A07 rest day then unit: explicit confirmation lifts the pause, never silently', async () => {
+  const t = await setup({scenario: 'empty'});
+  await t.click('sport-sport-gym'); await t.click('physio-toggle'); await t.click('setup-save'); await settle(60);
+  await t.click('rest-on'); await settle(30);
+  eq(t.snap().day.rest, true);
+  assert(/Heute Pause\. Zählt auch\./.test(t.text()));
+  await t.click('move-physio');
+  await t.type('physio.minutes', '10');
+  await t.click('sheet-save'); await settle(30);
+  assert(t.key('lift-rest'), 'asks before lifting');
+  eq(t.snap().day.rest, true, 'still paused');
+  await t.click('lift-rest');
+  await t.click('sheet-save'); await settle(60);
+  eq([t.snap().day.rest, t.snap().day.entries.length], [false, 1]);
+  assert(!t.key('rest-on'), 'pause not offered while units exist');
+  t.unmount();
+});
+
+// ---------- Woche ----------
+test('week: seven days, future disabled, open a past day, backfill without celebration, back to today', async () => {
+  const t = await setup({today: '2026-12-16'});
+  t.store._control.seedHistory('2026-12-15', {entries: [{id: 'old-w', kind: 'water', amount: 1500, time: '10:00', note: ''}]});
+  await t.click('nav-week');
+  eq(t.root.querySelectorAll('.week button.day').length, 7);
+  assert(t.key('day-2026-12-17').disabled, 'future day disabled');
+  assert(/Di 1,5 L/.test(t.text()), 'documented water with day');
+  assert(t.key('week-next').disabled, 'no future week');
+  await t.click('day-2026-12-15');
+  assert(/Nachtrag für Dienstag, 15\. Dez\./.test(t.text()), 'coloured backfill banner');
+  await t.click('plus-water'); await t.click('sheet-quick-250'); await settle(30);
+  eq(t.commands.at(-1).date, '2026-12-15');
+  assert(!t.$('.pulse-celebrate'), 'no celebration for backfill');
+  await t.click('back-today');
+  assert(!/Nachtrag/.test(t.text()), 'back on today');
+  t.unmount();
+});
+
+// ---------- Daten ----------
+test('P10/A13 export, invalid import rejected without change, valid import needs explicit confirmation', async () => {
+  const t = await setup();
+  const json = t.store.exportJSON();
+  assert(!/password|test-a|publishableKey/i.test(json), 'no secrets in export');
+  await t.click('nav-profile');
+  const put = async (text, name) => {
+    const dt = new DataTransfer(); dt.items.add(new File([text], name, {type: 'application/json'}));
+    const input = t.key('import-file'); input.files = dt.files; input.dispatchEvent(new Event('change')); await settle(60);
+  };
+  const before = t.snap().revision;
+  await put('{kaputt', 'kaputt.json');
+  assert(/kann nicht eingelesen werden/.test(t.text()), 'invalid file explained');
+  eq(t.snap().revision, before, 'nothing changed');
+  await put(json, 'sicherung.json');
+  assert(/1 Tage · 2 Einträge/.test(t.text()) && /Ziel: dieses Gerät/.test(t.text()), 'preview with counts and target');
+  assert(t.key('import-go').disabled, 'needs confirmation');
+  await t.click('import-confirm');
+  await t.click('import-go'); await settle(40);
+  eq(t.commands.at(-1).type, 'IMPORT');
+  eq(t.commands.at(-1).payload.confirm, true);
+  t.unmount();
+});
+
+test('reset requires a checked confirmation', async () => {
+  const t = await setup();
+  await t.click('nav-profile');
+  assert(t.key('reset-go').disabled);
+  await t.click('reset-confirm');
+  await t.click('reset-go'); await settle(40);
+  eq(t.commands.at(-1).payload, {confirm: true});
+  assert(/Willkommen/.test(t.text()), 'fresh profile afterwards');
+  t.unmount();
+});
+
+test('A12 corrupt source: recovery mode offers raw export, checked import and reset only', async () => {
+  const t = await setup({before: s => { const read = s.read; s.read = d => ({...read(d), error: 'CORRUPT'}); }});
+  assert(/Daten prüfen/.test(t.text()) && /beschädigt/.test(t.text()));
+  assert(t.key('export') && t.key('import-file') && t.key('reset-confirm'), 'only recovery tools');
+  assert(!t.key('plus-water') && !t.key('nav-today'), 'no normal actions');
+  t.unmount();
+});

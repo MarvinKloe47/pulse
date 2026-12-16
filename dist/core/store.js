@@ -3,10 +3,10 @@ import {clone,fail,assert,localDate,validDate,uuid,empty,dayEmpty,freezePlan,que
 import {validateState} from './validation.js';
 import {applyCommand,alerts,sessionFromTemplate,sessionFromPrevious} from './commands.js';
 import {parseImport,migratePulse1} from './import.js';
+import {localLock} from './local-lock.js';
 
 export async function createStore({mode,config,storage,client,clock=()=>new Date()}={}) {
   assert(['local','supabase'].includes(mode),'CONFIG');
-  assert(mode!=='local'||!globalThis.document||globalThis.navigator?.locks,'CONFIG');
   const adapter=mode==='local'?localAdapter(storage):await supabaseAdapter(config,client);
   let row=null, uid=mode==='local'?'local':null, epoch=0, undo=null, raw=null, pending=null, backup=null, queue=Promise.resolve(), authQueue=Promise.resolve();
   const authSerial=fn=>{const task=authQueue.then(fn);authQueue=task.catch(()=>{});return task;};
@@ -14,10 +14,15 @@ export async function createStore({mode,config,storage,client,clock=()=>new Date
   const listeners=new Set(), today=()=>localDate(clock());
   const emit=()=>{ for(const fn of listeners) { try{fn();}catch{} } };
   const status=(patch)=>{state={...state,...patch};emit();};
-  const locked=fn=>mode==='local'&&globalThis.navigator?.locks?globalThis.navigator.locks.request('pulse2-write',fn):fn();
+  const locked=fn=>mode==='local'?localLock(fn):fn();
   const serial=fn=>{const task=queue.then(()=>locked(fn));queue=task.catch(()=>{});return task;};
   const checkRow=r=>{try{assert(r&&r.user_id===uid&&r.schema_version===1 && Number.isSafeInteger(r.revision)&&r.revision>=1);validateState(r.payload);return r;}catch{fail('CORRUPT');}};
-  const errorResult=e=>{const code=e.code??(e instanceof SyntaxError?'CORRUPT':mode==='local'?'STORAGE':'NETWORK');status({phase:code==='CONFLICT'?'conflict':code==='NETWORK'?'offline':'ready',error:code});return {ok:false,code};};
+  const errorResult=e=>{
+    const known=['AUTH','CONFIG','FORBIDDEN','INVALID','FUTURE','CONFLICT','STORAGE','CORRUPT','EXPIRED','STOCK_LOW','NETWORK'];
+    const code=known.includes(e.code)?e.code:e instanceof SyntaxError?'CORRUPT':mode==='local'?'STORAGE':'NETWORK';
+    if(code==='CORRUPT'){row=null;if(mode==='local'){try{raw=adapter.storage.getItem('pulse2')??raw;}catch{}}}
+    status({phase:code==='CONFLICT'?'conflict':code==='NETWORK'?'offline':'ready',error:code});return {ok:false,code};
+  };
   async function load() {
     const token=epoch, user=uid; if(!user) return {ok:false,code:'AUTH'};
     status({phase:'loading',error:null});
@@ -44,10 +49,11 @@ export async function createStore({mode,config,storage,client,clock=()=>new Date
     d.waterMl=d.entries.filter(e=>e.kind==='water').reduce((s,e)=>s+e.amount,0);
     d.proteinG=d.entries.filter(e=>e.kind==='protein').reduce((s,e)=>s+e.amount,0);
     d.minutes=d.entries.filter(e=>['training','sport','physio'].includes(e.kind)).reduce((s,e)=>s+e.amount,0);
+    for(const e of d.entries)if(e.session)e.details=clone(e.session);
     const plan=d.plan??freezePlan(p,date);
     const progress=(kind,total,target)=>({total,target,remaining:target===null?null:Math.max(0,target-total),ratio:target===null?null:Math.min(1,total/target),reached:target===null?null:total>=target,recorded:d.entries.some(e=>e.kind===kind)});
     const xpHistory=Object.keys(p.days).sort().reverse().filter(day=>p.days[day].xpEligible!==false).flatMap(day=>Object.entries(quests(p,day)).filter(([,done])=>done).map(([area])=>({date:day,area,xp:50})));
-    return clone({revision:row.revision,date,today:today(),error:state.error,profile:d.profile??p.profile,plan,day:d,quests:quests(p,date),xp,level:1+Math.floor(xp/500),levelXP:xp%500,...achievements(p,today()),xpHistory,progress:{water:progress('water',d.waterMl,plan.waterMl),protein:progress('protein',d.proteinG,plan.proteinG)},products:p.products,movement:p.movement,alerts:alerts(p),plannedOnly:date>today()});
+    return clone({revision:row.revision,date,today:today(),error:null,profile:d.profile??p.profile,plan,day:d,quests:quests(p,date),xp,level:1+Math.floor(xp/500),levelXP:xp%500,...achievements(p,today()),xpHistory,progress:{water:progress('water',d.waterMl,plan.waterMl),protein:progress('protein',d.proteinG,plan.proteinG)},products:p.products,movement:p.movement,alerts:alerts(p),plannedOnly:date>today()});
   }
   async function dispatch(command) { return serial(async()=>{
     const token=epoch, user=uid;
@@ -102,7 +108,11 @@ export async function createStore({mode,config,storage,client,clock=()=>new Date
         if(actual?.payload.commandIds.includes(c.id))saved=actual;else {if(actual)row=checkRow(actual);throw e;}
       }
       if(token!==epoch)return {ok:false,code:'AUTH'};
-      if(!saved) {const actual=await adapter.load(user);if(token!==epoch)return {ok:false,code:'AUTH'};row=actual?checkRow(actual):null;fail('CONFLICT');}
+      if(!saved) {
+        const actual=await adapter.load(user);if(token!==epoch)return {ok:false,code:'AUTH'};row=actual?checkRow(actual):null;
+        if(actual?.payload.commandIds.includes(c.id)){pending=null;undo=null;status({phase:'ready',error:null});return {ok:true,revision:row.revision,xpDelta:0,undoToken:null};}
+        fail('CONFLICT');
+      }
       row=checkRow(saved);
       if(c.type==='RESET'){backup=null;await adapter.clearLegacy?.();}
       const currentCommit=row.revision===before.revision+1;
@@ -112,6 +122,7 @@ export async function createStore({mode,config,storage,client,clock=()=>new Date
     }catch(e){if(token!==epoch)return {ok:false,code:'AUTH'};return errorResult(e);}
   }); }
   const api={status:()=>clone(state),read,dispatch,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},refresh:()=>serial(load),
+    editablePlan(){assert(row,'AUTH');return clone({profile:row.payload.profile,plan:row.payload.plan});},
     week(date=today()){assert(validDate(date));const start=new Date(`${date}T12:00:00`);start.setDate(start.getDate()-(start.getDay()||7)+1);return Array.from({length:7},(_,i)=>{const d=new Date(start);d.setDate(d.getDate()+i);return read(localDate(d));});},
     async signIn(email,password){if(mode!=='supabase')return {ok:false,code:'CONFIG'};epoch++;row=null;undo=null;raw=null;pending=null;backup=null;uid=null;status({auth:'signedOut',email:null,phase:'loading',error:null});const token=epoch;try{const session=await authSerial(()=>adapter.signIn(email,password));if(token!==epoch)return {ok:false,code:'AUTH'};assert(session?.user,'AUTH');uid=session.user.id;status({auth:'signedIn',email:session.user.email});return await serial(load);}catch(e){if(token!==epoch)return {ok:false,code:'AUTH'};return errorResult(e);}},
     async signOut(){epoch++;row=null;undo=null;raw=null;pending=null;backup=null;uid=null;status({auth:'signedOut',email:null,phase:'ready',error:null});try{if(mode==='supabase')await authSerial(()=>adapter.signOut());return {ok:true};}catch(e){return errorResult(e);}},

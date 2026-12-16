@@ -1,4 +1,6 @@
-# Pulse 1.0 Datenkern – lokale Integrationsvorschau
+# Pulse 1.0 Datenkern – integrierter Stand
+
+Aktueller Start: [Projektanleitung](../../README.md). Tatsächlicher Vertrag: [Integrationsschnittstelle](../../contract/INTEGRATION.md). Auf `integration/pulse-1` sind HTML und main inzwischen mit dem echten Frontend verbunden; die folgenden historischen Hinweise beschreiben teilweise den separaten Core-Basisbranch. Für den lokalen HTTP-WLAN-Test wird bei fehlenden Web Locks eine tabübergreifende IndexedDB-Schreibsperre benutzt. `SESSION_STOP` wird unterstützt. Diese Ergänzungen haben Vorrang vor den Basishinweisen unten.
 
 Branch `feature/pulse-core`. Grundlage: `Pulse-Konzept.md` (02/04/06), Releasevertrag am Anfang von `contract/README.md`, `Abnahme.md`. Das Archiv lag hier im Projektstamm statt unter `docs/pulse/`. Es enthielt weder einen Git-Checkout noch den alten App-Quellstand. Basiscommit `61e293f`, erster Integrationscommit `e05799a` (Wasser, Auth-Adapter, Revision, Konflikt, Undo). Keine Veröffentlichung oder Remote-Verbindung eingerichtet. `dist/ui/`, `dist/main.js` und `dist/index.html` werden hier nicht angelegt: Laut START.md gehören die letzten beiden erst auf `integration/pulse-1`.
 

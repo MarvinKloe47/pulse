@@ -23,7 +23,7 @@ export function productValid(p) {
  for(const k of ['pack','stock','lowAt']) decimal(p[k],p.unit);
  assert(p.stockSince===null||validDate(p.stockSince));assert(p.warnDays===null||integer(p.warnDays,365,0));assert(bool(p.archived));
 }
-export function profileValid(p) { keys(p,['name','reduceMotion']);assert(text(p.name,100)&&bool(p.reduceMotion)); }
+export function profileValid(p) { keys(p,['name','reduceMotion','setupComplete']);assert(text(p.name,100)&&bool(p.reduceMotion));assert(p.setupComplete===undefined||bool(p.setupComplete)); }
 const timeValid = t => t===null||typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 const schedule = s => {assert(timeValid(s.time)&&unique(s.weekdays)&&s.weekdays.every(w=>integer(w,7)));};
 export function planValid(p,products,{frozen=false}={}) {
@@ -60,8 +60,10 @@ export function exerciseValid(e) {
 export function blocksValid(blocks,exercises,{session=false,finish=false}={}) {
  assert(Array.isArray(blocks)&&blocks.length<=1000);
  const setIds=new Set();
+ const blockIds=new Set();
  for(const b of blocks) {
-  keys(b,['exerciseId','exercise','side','targets','pause',...(session?['sets']:[])]);
+  keys(b,['id','exerciseId','exercise','side','targets','pause',...(session?['sets']:[])]);
+  if(b.id!==undefined){assert(id(b.id)&&!blockIds.has(b.id));blockIds.add(b.id);}
   assert(id(b.exerciseId)&&exercises.some(e=>e.id===b.exerciseId));exerciseValid(b.exercise);
   assert(b.exercise.id===b.exerciseId);
   if(b.side!=null)assert(['left','right','both'].includes(b.side));
@@ -99,7 +101,7 @@ export function templateValid(t,movement) {
 }
 export function sessionValid(s,movement) {
  keys(s,['id','date','templateRef','occurrenceId','sportId','physio','title','type','startedAt','minutes','blocks','pain','note']);
- assert(id(s.id)&&validDate(s.date)&&text(s.title,100)&&s.title.trim()&&bool(s.physio));
+ assert(id(s.id)&&validDate(s.date)&&text(s.title,100)&&bool(s.physio));
  assert(['workout','practice','match','individual','therapy'].includes(s.type));
  assert(s.physio?s.sportId===null:id(s.sportId));
  assert(s.minutes===null||integer(s.minutes,1440));assert(text(s.note));
@@ -135,7 +137,7 @@ export function validateState(p) {
    assert(!entryIds.has(e.id));entryIds.add(e.id);
    if(e.createdAt!==undefined)assert(typeof e.createdAt==='string'&&!isNaN(Date.parse(e.createdAt)));
    if(e.timezone!==undefined)assert(text(e.timezone,100));
-   if(e.session){sessionValid(e.session,m);assert(['training','sport','physio'].includes(e.kind));assert(e.session.id===e.id&&e.session.date===date&&e.session.minutes===e.amount);}
+   if(e.session){sessionValid(e.session,m);assert(e.session.title.trim());assert(['training','sport','physio'].includes(e.kind));assert(e.session.id===e.id&&e.session.date===date&&e.session.minutes===e.amount);}
   }
   assert(!d.rest||!d.entries.some(e=>['training','sport','physio'].includes(e.kind)));
   const slots=d.plan?.slots??[];
@@ -143,7 +145,8 @@ export function validateState(p) {
   assert(new Set(d.intakes.map(i=>i.slotId)).size===d.intakes.length);
   for(const i of d.intakes) {
    keys(i,['slotId','productId','status','amount','time','inventoryAnchor']);
-   const slot=slots.find(s=>s.id===i.slotId&&s.area==='supplement');assert(slot&&slot.productId===i.productId&&['taken','skipped','open'].includes(i.status));
+   const slot=slots.find(s=>s.id===i.slotId&&s.area==='supplement');assert(slot&&(slot.productId??null)===i.productId&&['taken','skipped','open'].includes(i.status));
+   if(i.productId===null){assert(slot.legacy&&i.status!=='taken'&&i.amount===null&&timeValid(i.time));continue;}
    const product=p.products.find(x=>x.id===i.productId);assert(product&&timeValid(i.time));
    if(i.inventoryAnchor!=null)assert(p.inventoryEvents.some(e=>e.id===i.inventoryAnchor&&e.productId===i.productId&&['initial','count','unknown'].includes(e.kind)));
    if(i.status==='taken')assert(decimal(i.amount,product.unit,false)>0);else assert(i.amount===null);

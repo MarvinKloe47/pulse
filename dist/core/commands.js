@@ -26,6 +26,7 @@ export function applyCommand(p,c,{today,now,timezone}) {
   d.entries.push({...clone(v.entry),createdAt:now.toISOString(),timezone});break;
  }
  case 'EDIT': {
+  delete v.entry.details; // derived snapshot alias; canonical details remain in session
   entryValid(v.entry);const i=d.entries.findIndex(e=>e.id===v.entry.id);assert(i>=0);
   assert(!d.rest||['water','protein'].includes(v.entry.kind),'CONFLICT');
   const old=d.entries[i];
@@ -51,6 +52,7 @@ export function applyCommand(p,c,{today,now,timezone}) {
  }
  case 'PRODUCT_SAVE': {
   assert(date===today);productValid(v.product);const old=p.products.find(x=>x.id===v.product.id);
+  if(!old&&v.product.stock!==null&&v.product.stockSince===null)v.product.stockSince=date;
   if(old) {
    const history=p.inventoryEvents.some(e=>e.productId===old.id)||Object.values(p.days).some(d=>d.intakes.some(i=>i.productId===old.id));
    assert(!history||old.unit===v.product.unit,'CONFLICT');
@@ -69,7 +71,13 @@ export function applyCommand(p,c,{today,now,timezone}) {
   p.inventoryEvents.push({id:c.id,productId:product.id,date,delta:next===null?0:next-(old??0),kind:v.mode});break;
  }
  case 'INTAKE': {
-  const slot=d.plan.slots.find(s=>s.id===v.slotId&&s.area==='supplement');assert(slot&&slot.productId);
+  const slot=d.plan.slots.find(s=>s.id===v.slotId&&s.area==='supplement');assert(slot);
+  if(slot.legacy&&!slot.productId){
+   assert(['skipped','open'].includes(v.status)&&v.amount===null);
+   d.intakes=d.intakes.filter(i=>i.slotId!==slot.id);d.intakes.push({slotId:slot.id,productId:null,status:v.status,amount:null,time:v.time});
+   d.checked=d.checked.filter(x=>x!==slot.id);break;
+  }
+  assert(slot.productId);
   const product=p.products.find(x=>x.id===slot.productId);assert(product?.kind==='supplement');assert(['taken','skipped','open'].includes(v.status));
   const anchor=[...p.inventoryEvents].reverse().find(e=>e.productId===product.id&&['initial','count','unknown'].includes(e.kind))?.id??null;
   const item={slotId:v.slotId,productId:product.id,status:v.status,amount:v.status==='taken'?v.amount:null,time:v.time,inventoryAnchor:anchor};
@@ -82,7 +90,7 @@ export function applyCommand(p,c,{today,now,timezone}) {
   p.inventoryEvents.push({id:c.id,productId:product.id,date,delta,kind:'intake',slotId:slot.id});break;
  }
  case 'MOVEMENT_SETTINGS': {
-  assert(date===today);settingsValid(v);movement.settings=clone(v);
+  assert(date===today);settingsValid(v);movement.settings=clone(v);p.profile.setupComplete=true;
   p.plan.active=p.plan.active.filter(a=>a!=='movement');if(v.sports.length||v.physioEnabled)p.plan.active.push('movement');
   setPlanVersion(p,today);updateTodayPlan(p,today);break;
  }
@@ -100,6 +108,7 @@ export function applyCommand(p,c,{today,now,timezone}) {
  }
  case 'SESSION_FINISH': {
   const session=movement.drafts.find(s=>s.id===v.sessionId&&s.date===date);assert(session);
+  assert(session.title.trim());
   assert(integer(v.minutes,1440));assert(!d.rest,'CONFLICT');blocksValid(session.blocks,movement.exercises,{session:true,finish:true});
   session.minutes=v.minutes;
   const kind=session.physio?'physio':movement.settings.sports.find(s=>s.id===session.sportId)?.kind==='gym'?'training':'sport';
@@ -108,10 +117,14 @@ export function applyCommand(p,c,{today,now,timezone}) {
   if(session.pain)e.physio=clone(session.pain);d.entries.push(e);movement.drafts=movement.drafts.filter(x=>x.id!==session.id);
   if(v.saveTemplate) {
    // Caller supplies explicit template metadata; actual values and checked sets never become targets.
-   const t=clone(v.saveTemplate);t.blocks=session.blocks.map(({sets,...b})=>b);
+   assert(typeof v.saveTemplate==='object');const t=clone(v.saveTemplate);t.blocks=session.blocks.map(({sets,...b})=>b);
    templateValid(t,movement);assert(t.version===Math.max(0,...movement.templates.filter(x=>x.id===t.id).map(x=>x.version))+1,'CONFLICT');movement.templates.push(t);
   }
   break;
+ }
+ case 'SESSION_STOP': {
+  assert(v.status==='discarded');assert(movement.drafts.some(s=>s.id===v.sessionId&&s.date===date));
+  movement.drafts=movement.drafts.filter(s=>s.id!==v.sessionId);break;
  }
  default: fail('INVALID');
  }

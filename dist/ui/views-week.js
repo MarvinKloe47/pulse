@@ -27,10 +27,10 @@ function weekView(ctx, s) {
   let checked = 0, planned = 0;
   for (const {iso, snap} of known) {
     const wd = f.isoWeekday(iso);
-    const items = [...(snap.plan?.slots ?? []).filter(x => x.weekdays.includes(wd)).map(x => x.id),
-      ...(snap.plan?.routines ?? []).filter(r => r.weekdays.includes(wd)).flatMap(r => r.steps.map(x => x.id))];
+    const items = [...new Set([...(snap.plan?.slots ?? []).filter(x => !x.weekdays || x.weekdays.includes(wd)).map(x => x.id),
+      ...(snap.plan?.routines ?? []).filter(r => r.weekdays.includes(wd)).flatMap(r => r.steps.map(x => x.id))])];
     planned += items.length;
-    checked += items.filter(id => snap.day.checked.includes(id)).length;
+    checked += items.filter(id => snap.day.checked.includes(id) || snap.day.intakes?.some(i=>i.slotId===id && i.status==='skipped')).length;
   }
   const pains = known.flatMap(({iso, snap}) => snap.day.entries.filter(e => e.kind === 'physio' && e.physio).map(e => ({iso, e})));
 
@@ -89,7 +89,7 @@ function dataTools(ctx, {recovery = false} = {}) {
     ctx.ui.focusKey = res?.ok ? 'import-confirm' : 'import-file';
     ctx.render();
   };
-  const doImport = () => ctx.run('import', 'IMPORT', {json: fm.json, confirm: true}, {date: ctx.today(), label: 'Import abgeschlossen',
+  const doImport = () => ctx.run('import', 'IMPORT', {json: fm.json, confirm: true, targetAccount: fm.result?.targetAccount ?? ctx.store.importTarget?.().id ?? 'local'}, {date: ctx.today(), label: 'Import abgeschlossen',
     onOk: () => { ctx.dropForm('import'); }});
   const rs = ctx.form('reset', () => ({confirm: false}));
   return h('section', {class: 'card stack'},
@@ -106,14 +106,14 @@ function dataTools(ctx, {recovery = false} = {}) {
       h('label', {class: 'check'}, h('input', {type: 'checkbox', checked: !!fm.confirm, 'data-key': 'import-confirm', onChange: e => { fm.confirm = e.target.checked; ctx.render(); }}),
         `Ja, ${target} ersetzen`),
       h('button', {type: 'button', class: 'primary full', 'data-key': 'import-go', disabled: !fm.confirm || ctx.busy('import'), onClick: doImport}, 'Import bestätigen')),
-    h('details', {}, h('summary', {style: {minHeight: '44px', padding: '10px 0', cursor: 'pointer', fontWeight: 700}}, 'Alle Daten löschen'),
+    h('details', {open:!!rs.open,onToggle:e=>{if(e.target.isConnected)rs.open=e.target.open;}}, h('summary', {style: {minHeight: '44px', padding: '10px 0', cursor: 'pointer', fontWeight: 700}}, 'Alle Daten löschen'),
       h('div', {class: 'stack'},
         h('p', {}, st.mode === 'local' ? 'Löscht alle Pulse-Daten auf diesem Gerät, auch alte Versionen und lokale Sicherungen.' : `Löscht nur die Daten von ${target}.`),
-        h('label', {class: 'check'}, h('input', {type: 'checkbox', checked: !!rs.confirm, 'data-key': 'reset-confirm', onChange: e => { rs.confirm = e.target.checked; ctx.render(); }}),
+        h('label', {class: 'check'}, h('input', {type: 'checkbox', checked: !!rs.confirm, 'data-key': 'reset-confirm', onChange: e => { rs.confirm = e.target.checked;rs.open=true; ctx.render(); }}),
           'Ich habe eine Sicherung und will wirklich alles löschen'),
         ctx.errorFor('reset'),
         h('button', {type: 'button', class: 'danger full', 'data-key': 'reset-go', disabled: !rs.confirm || ctx.busy('reset'),
-          onClick: () => ctx.run('reset', 'RESET', {confirm: true}, {date: ctx.today(), label: 'Alle Daten gelöscht', onOk: () => { ctx.dropForm('reset'); }})}, 'Endgültig löschen'))));
+          onClick: () => ctx.run('reset', 'RESET', {confirm: true,targetAccount: ctx.store.importTarget?.().id ?? 'local'}, {date: ctx.today(), label: 'Alle Daten gelöscht', onOk: () => { ctx.dropForm('reset');ctx.ui.skipSetup=false;ctx.ui.forms={};ctx.ui.view='today';ctx.ui.history=[]; }})}, 'Endgültig löschen'))));
 }
 VIEWS_EXTRA.dataTools = dataTools;
 

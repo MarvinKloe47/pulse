@@ -16,7 +16,7 @@ function progress(s, r) {
 
 // ---------- Heute-Karte ----------
 function eveningCard(ctx, s) {
-  if (!s.plan?.active?.includes('evening')) return null;
+  if (!s.plan?.active?.includes('evening') && s.plan?.routines?.length) return null;
   const {h} = ctx;
   const routines = routinesFor(s, s.date);
   const all = s.plan?.routines ?? [];
@@ -145,7 +145,7 @@ function routineEdit(ctx, s, {id}) {
     const routine = {id: fm.id, name, time: fm.time || null, weekdays: [...fm.weekdays].sort(), steps: steps.map(x => ({
       id: x.id, title: x.title, productId: care.find(p => p.name === x.productName)?.id ?? null, productName: x.productName, note: x.note, seconds: null, required: !!x.required}))};
     const routines = old ? t.plan.routines.map(x => x.id === old.id ? routine : x) : [...t.plan.routines, routine];
-    ctx.run(formId, 'PLAN', {profile: t.profile, plan: {...t.plan, routines}}, {date: ctx.today(), label: 'Routine gespeichert',
+    ctx.run(formId, 'PLAN', {profile: t.profile, plan: {...t.plan, routines, active:[...new Set([...t.plan.active,'evening'])]}}, {date: ctx.today(), label: 'Routine gespeichert',
       onOk: () => { ctx.dropForm(formId); ctx.back(); }});
   };
   const stepField = (st, name, label, attrs = {}) => {

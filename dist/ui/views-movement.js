@@ -149,7 +149,7 @@ async function startSession(ctx, s, {template, from, sport, physio}) {
 }
 
 // ---------- Einheit (Live-Ansicht) ----------
-const saving = new Map(); // sessionId -> {timer, again}
+function savingFor(ctx) { return ctx.ui.sessionSaving ??= new Map(); }
 function draftOf(ctx, s, id) {
   const key = `session-${id}`;
   if (ctx.ui.forms[key]) return ctx.ui.forms[key];
@@ -159,11 +159,13 @@ function draftOf(ctx, s, id) {
   return ctx.ui.forms[key];
 }
 function persist(ctx, session, {now = false} = {}) {
-  const st = saving.get(session.id) ?? {};
-  saving.set(session.id, st);
+  const st = savingFor(ctx).get(session.id) ?? {};
+  savingFor(ctx).set(session.id, st);
   clearTimeout(st.timer);
   session._dirty = true;
+  const account=ctx.ui.account;
   const go = async () => {
+    if(ctx.ui.account!==account || ctx.ui.disposed)return;
     if (ctx.busy(`draft-${session.id}`)) { st.again = true; return; }
     const res = await ctx.run(`draft-${session.id}`, 'SESSION_SAVE', {session: cleanSession(session)}, {quiet: true, date: session.date});
     if (res.ok && !st.again) session._dirty = false;
@@ -176,6 +178,7 @@ function persist(ctx, session, {now = false} = {}) {
 function cleanSession(ses) {
   const out = {};
   for (const [k, v] of Object.entries(ses)) if (!k.startsWith('_')) out[k] = v;
+  out.minutes = ses.minutes == null || String(ses.minutes).trim()==='' ? null : Number(ses.minutes);
   out.blocks = (ses.blocks ?? []).map(b => ({...b, sets: b.sets.map(({_raw, ...x}) => x)}));
   return structuredClone(out);
 }
@@ -315,9 +318,12 @@ async function finish(ctx, s, ses, elapsed) {
     ctx.ui.errors[key] = 'Dieser Tag ist als Pause markiert. Nochmal tippen hebt die Pause auf und speichert die Einheit.'; ctx.render(); return;
   }
   // flush the latest draft first so the core finishes exactly what is on screen
-  clearTimeout(saving.get(ses.id)?.timer);
+  clearTimeout(savingFor(ctx).get(ses.id)?.timer);
+  if(!ses.title.trim()){ctx.ui.errors[key]='Bitte einen Titel eingeben.';ctx.render();return;}
   const clean = {...cleanSession(ses), minutes};
-  const saveTemplate = !!ses._saveTemplate;
+  const ref=ses.templateRef;
+  const versions=(ctx.todaySnap().movement.templates ?? []).filter(t=>t.id===ref?.id);
+  const saveTemplate = ses._saveTemplate ? {id:ref?.id ?? ctx.f.uuid(),version:Math.max(0,...versions.map(t=>t.version))+1,title:ses.title,sportId:ses.sportId,physio:ses.physio,confirmedPhysio:ses.physio} : null;
   const r0 = await ctx.run(`draft-${ses.id}`, 'SESSION_SAVE', {session: clean}, {quiet: true, date: ses.date});
   if (!r0.ok) return;
   if (day.day.rest) { const r = await ctx.run(key, 'REST', {rest: false}, {quiet: true, date: ses.date}); if (!r.ok) return; }
@@ -325,7 +331,7 @@ async function finish(ctx, s, ses, elapsed) {
     {date: ses.date, label: 'Einheit gespeichert'});
   if (res.ok) {
     delete ctx.ui.forms[`session-${ses.id}`];
-    saving.delete(ses.id);
+    savingFor(ctx).delete(ses.id);
     ctx.ui.history = []; ctx.go('today', {}, {replace: true});
   }
 }
@@ -342,7 +348,7 @@ function exerciseSheet(ctx, {sessionId}) {
   const q = fm.q.trim().toLowerCase();
   const list = lib.filter(x => !q || [x.name, x.area, x.equipment].some(v => (v ?? '').toLowerCase().includes(q)));
   const add = ex => {
-    ses.blocks.push({id: uid(), exerciseId: ex.id, exercise: {name: ex.name, equipment: ex.equipment ?? '', metric: ex.metric, area: ex.area ?? ''}, side: null, sets: [emptySet()]});
+    ses.blocks.push({id: uid(), exerciseId: ex.id, exercise: {...ex}, side: null, sets: [emptySet()]});
     persist(ctx, ses, {now: true});
     ctx.closeSheet();
   };
@@ -387,7 +393,7 @@ function discardSheet(ctx, {sessionId}) {
     h('p', {}, 'Die Einheit wird nicht gespeichert und bringt keine XP. Abgeschlossene Einheiten bleiben unverändert.'),
     ctx.errorFor('discard'),
     ctx.btn('Verwerfen', async () => {
-      clearTimeout(saving.get(sessionId)?.timer);
+      clearTimeout(savingFor(ctx).get(sessionId)?.timer);
       const r = await ctx.run('discard', 'SESSION_STOP', {sessionId, status: 'discarded'}, {label: 'Entwurf verworfen'});
       if (r.ok) { delete ctx.ui.forms[`session-${sessionId}`]; ctx.ui.sheet = null; ctx.ui.history = []; ctx.go('today', {}, {replace: true}); }
     }, {class: 'danger full', 'data-key': 'discard-yes'}),

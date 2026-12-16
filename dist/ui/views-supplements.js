@@ -60,7 +60,8 @@ function suppView(ctx, s) {
 
 function intakeCard(ctx, s, slot) {
   const {h, f} = ctx;
-  const p = productOf(s, slot.productId);
+  const current = productOf(s, slot.productId);
+  const p = current ? {...current,name:slot.productName ?? current.name,unit:slot.unit ?? current.unit} : null;
   const it = intakeOf(s, slot.id);
   const key = `intake-${slot.id}`;
   const fm = ctx.form(key, () => ({amount: slot.amount != null ? String(slot.amount).replace('.', ',') : ''}));
@@ -241,7 +242,7 @@ function slotSheet(ctx, {productId, slotId}) {
   ctx.sheetForm(formId);
   const fm = ctx.form(formId, () => ({id: old?.id ?? f.uuid(), label: old?.label ?? '', time: old?.time ?? '', amount: old?.amount != null ? String(old.amount).replace('.', ',') : '',
     weekdays: [...(old?.weekdays ?? [1, 2, 3, 4, 5, 6, 7])]}));
-  const save = slots => ctx.run(formId, 'PLAN', {profile: t.profile, plan: {...t.plan, slots}}, {date: ctx.today(), label: 'Plan gespeichert', onOk: () => ctx.closeSheet()});
+  const save = slots => ctx.run(formId, 'PLAN', {profile: t.profile, plan: {...t.plan, slots, active:[...new Set([...t.plan.active,'supplement'])]}}, {date: ctx.today(), label: 'Plan gespeichert', onOk: () => ctx.closeSheet()});
   const submit = e => {
     e.preventDefault();
     for (const k of ['amount', 'time', 'weekdays']) delete ctx.ui.errors[`${formId}.${k}`];

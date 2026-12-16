@@ -2,6 +2,19 @@
 
 Hier wurde kein externes Projekt verbunden und keine Migration extern ausgeführt. Nur in einem ausdrücklich freigegebenen, entbehrlichen Testprojekt anwenden, niemals im Bestandsprojekt oder in Produktion.
 
+## Integriertes Frontend konfigurieren
+
+Nach Projektfreigabe und SQL-/RLS-Prüfung:
+
+1. Im Projekt die HTTPS-Projekt-URL und den Publishable Key (`sb_publishable_…`) ermitteln. Kein Secret-/Service-Role-Key und kein Datenbankpasswort.
+2. `dist/config.example.js` nach `dist/config.local.js` kopieren. Eine vorhandene Datei vorher prüfen, nicht blind überschreiben. Diese Datei ist in `.gitignore` ausgeschlossen.
+3. Nur `options.config.url` und `options.config.publishableKey` ersetzen; `options.mode` bleibt `supabase`. Keine anderen Konfigurationsfelder werden akzeptiert.
+4. Anwendung über `http://localhost:5174/` am PC oder über HTTPS öffnen. Der HTTP-WLAN-Test mit IP-Adresse bleibt dem lokalen Modus vorbehalten; Cloudlogin wird dort nicht gestartet. Bei fehlerhafter Cloudkonfiguration kein lokaler Ersatz.
+5. Mit dem bestätigten Pilotkonto anmelden. Ein vollständiger Browserneustart erfordert erneut Login, weil Tokens ausschließlich im Arbeitsspeicher liegen. Nach Login wird nur die eigene Zeile geladen, bei erfolgreichem Lesen ohne Treffer angelegt.
+6. Zwei-Geräte-Test mit derselben bereitgestellten HTTPS-Testadresse und demselben Konto; Konto B für Trennung. Lokale Daten auf PC/iPhone sind dagegen getrennt und werden niemals automatisch in Cloud übertragen. Import erst nach Vorschau und Bestätigung des Zielkontos.
+
+Ohne `config.local.js` wählt das eingecheckte `dist/config.js` ausdrücklich `local`. Zum Rückweg die Cloudkonfiguration außerhalb des Builds sichern und entfernen, dann neu laden. Bestehende Cloudzustände werden dadurch nicht gelöscht. Passwörter weder in Konfiguration noch Testprotokoll schreiben.
+
 1. Eigenes Testprojekt anlegen, EU-Region bevorzugen. Öffentliche Neuanmeldung deaktivieren. Zwei unterschiedliche bestätigte Testkonten A/B vorab einrichten; kein Mail-Link-Login nötig. Nur synthetische Testdaten verwenden.
 2. Projektidentität prüfen und die ausdrückliche Freigabe für genau dieses Projekt dokumentieren. Im SQL-Editor dieses Projekts `001_pulse_state.sql` anwenden. Kein Deploymentskript führt dies automatisch aus. Bei vorhandener Tabelle abbrechen und Bestand prüfen.
 3. `verify_policies.sql` ausführen. Erzwungene RLS, vier Policies für authenticated, keine Tabellenrechte für anon/PUBLIC. Eigentümerprüfung für SELECT/DELETE in USING, INSERT in WITH CHECK, UPDATE in beidem. Der Revisions-/Zeitstempeltrigger ist SECURITY INVOKER, kein frei ausführbarer privilegierter RPC.

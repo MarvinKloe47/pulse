@@ -244,7 +244,7 @@ function setupView(ctx, s, {initial = false} = {}) {
     const sports = all.filter(x => fm.chosen.includes(x.id)).map(({id, name, kind}) => ({id, name, kind}));
     if (full) {
       const plan = {...t.plan, waterMl, proteinG};
-      const r1 = await ctx.run(`${formId}-plan`, 'PLAN', {profile: {...t.profile, name: fm.name.trim()}, plan}, {date: ctx.today(), quiet: true});
+      const r1 = await ctx.run(`${formId}-plan`, 'PLAN', {profile: {...t.profile, name: fm.name.trim(), setupComplete:true}, plan}, {date: ctx.today(), quiet: true});
       if (!r1.ok) return;
     }
     await ctx.run(formId, 'MOVEMENT_SETTINGS', {sports, physioEnabled: !!fm.physio, mode: cur?.mode ?? 'diary'},
@@ -287,7 +287,8 @@ function setupView(ctx, s, {initial = false} = {}) {
 // ---------- Bewegung (Basis: Ruhetag und Dauer) ----------
 function movementOn(s) {
   const m = s.movement?.settings;
-  return !!m && (m.sports.length > 0 || m.physioEnabled) && s.plan?.active?.includes('movement');
+  const recorded=s.day?.rest || s.day?.entries?.some(e=>['training','sport','physio'].includes(e.kind));
+  return !!(recorded || m && (m.sports.length > 0 || m.physioEnabled)) && s.plan?.active?.includes('movement');
 }
 export {movementOn};
 

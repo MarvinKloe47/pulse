@@ -1,0 +1,9 @@
+node_modules/
+playwright-report/
+test-results/
+dist/config.local.js
+*.log
+.pulse-runtime/
+.env
+.env.*
+!.env.example

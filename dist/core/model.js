@@ -6,7 +6,7 @@ export function validDate(s) { if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
 export const integer = (n,max=99999,min=1) => Number.isSafeInteger(n)&&n>=min&&n<=max;
 export const text = (s,max=500) => typeof s==='string' && s.length<=max;
 export const uuid = s => typeof s==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
-export const empty = () => ({profile:{name:'',reduceMotion:false},plan:{waterMl:null,proteinG:null,active:['water','protein'],slots:[],routines:[]},planHistory:[],products:[],movement:{settings:{sports:[],physioEnabled:false,mode:'diary'},exercises:[],templates:[],drafts:[],occurrences:[],proposal:null,series:[]},days:{},inventoryEvents:[],commandIds:[]});
+export const empty = () => ({profile:{name:'',reduceMotion:false,setupComplete:false},plan:{waterMl:null,proteinG:null,active:['water','protein'],slots:[],routines:[]},planHistory:[],products:[],movement:{settings:{sports:[],physioEnabled:false,mode:'diary'},exercises:[],templates:[],drafts:[],occurrences:[],proposal:null,series:[]},days:{},inventoryEvents:[],commandIds:[]});
 export const dayEmpty = () => ({entries:[],checked:[],intakes:[],rest:false});
 export function entryValid(e) {
   assert(e && text(e.id,100) && e.id.length && ['water','protein','training','sport','physio'].includes(e.kind));

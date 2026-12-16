@@ -1,6 +1,6 @@
 # Vorbereitung der Claude-Frontend-Integration
 
-Stand: 16.12.2026. **Vorbereitet, noch keine zusammenhängende UI-/Core-Abnahme.**
+Historischer Vorbereitungsbericht vor der eigentlichen Integration. Die damaligen Blocker sind inzwischen behoben; aktueller Stand: [INTEGRATION-REPORT.md](INTEGRATION-REPORT.md) und [tatsächlicher Vertrag](../../contract/INTEGRATION.md).
 
 ## Git und Übertragung
 

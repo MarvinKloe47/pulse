@@ -482,6 +482,7 @@ test('P07/A28/A29 chest training with Butterfly: draft survives reload, finish o
 test('set cannot be checked with incomplete values; unchecked filled sets need confirmation at finish', async () => {
   const t = await setup();
   await t.click('move-start'); await t.click('new-sp-gym'); await settle(40);
+  await t.type('ses-title', 'Freies Training');
   await t.click('ses-add-ex'); await t.type('exercise.name', 'Bankdrücken'); await t.click('ex-create'); await settle(60);
   const set = t.$('[data-key^="done-"]').dataset.key.slice(5);
   await t.type(`set-${set}-kg`, '2,5,5');
@@ -610,7 +611,7 @@ test('reset requires a checked confirmation', async () => {
   assert(t.key('reset-go').disabled);
   await t.click('reset-confirm');
   await t.click('reset-go'); await settle(40);
-  eq(t.commands.at(-1).payload, {confirm: true});
+  eq(t.commands.at(-1).payload, {confirm: true,targetAccount:'local'});
   assert(/Willkommen/.test(t.text()), 'fresh profile afterwards');
   t.unmount();
 });

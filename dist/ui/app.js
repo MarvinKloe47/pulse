@@ -32,6 +32,7 @@ export function mount(root, store) {
   ensureCss();
   const ui = freshUi();
   const timers = new Set();
+  let actionQueue = Promise.resolve();
   const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); return t; };
   const live = h('div', {class: 'sr', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true'});
   const view = h('div');
@@ -54,9 +55,9 @@ export function mount(root, store) {
   }
   function today() { return snap()?.today; }
   /** Today's snapshot: profile and plan edits always start from the plan valid today. */
-  function todaySnap() { try { return status().auth === 'signedOut' ? null : store.read(); } catch { return null; } }
+  function todaySnap() { try { if(status().auth === 'signedOut') return null; const s=store.read(); return {...s, ...(store.editablePlan?.() ?? {})}; } catch { return null; } }
   function selectedDate() { return ui.date ?? today(); }
-  function reduced() { return !!(snap()?.profile?.reduceMotion || motionQuery?.matches); }
+  function reduced() { return !!(todaySnap()?.profile?.reduceMotion || motionQuery?.matches); }
 
   // ---- forms: values live in memory so re-renders keep them; passwords are never kept ----
   function form(id, init) {
@@ -103,7 +104,7 @@ export function mount(root, store) {
     render();
   }
   function openSheet(name, params = {}, trigger) {
-    ui.sheet = {name, params, formDate: selectedDate(), followToday: ui.date == null, trigger: trigger ?? document.activeElement?.dataset?.key};
+    ui.sheet = {name, params, formDate: selectedDate(), openedOn:today(), followToday: ui.date == null, trigger: trigger ?? document.activeElement?.dataset?.key};
     ui.focusKey = 'sheet';
     render();
   }
@@ -154,14 +155,22 @@ export function mount(root, store) {
     ui.pending[key] = entry; entry.busy = true;
     delete ui.errors[key];
     render();
+    const account = ui.account;
+    const previous = actionQueue; let release; actionQueue = new Promise(resolve => { release = resolve; });
+    await previous;
+    if(account !== ui.account){release();return {ok:false,code:'AUTH'};}
     const s = snap();
     const target = date ?? selectedDate();
     let res;
     try {
-      res = await store.dispatch({id: entry.id, revision: s?.revision ?? 0, date: target, type, payload});
+      const openedOn = ui.sheet?.openedOn;
+      const confirmed = Object.values(ui.forms).some(fm => fm?._dateChoice === target);
+      res = await store.dispatch({id: entry.id, revision: s?.revision ?? 0, date: target, openedOn, type, payload: confirmed ? {...payload,confirmDate:true} : payload});
     } catch (e) {
       res = {ok: false, code: e?.code ?? 'NETWORK'};
     }
+    release();
+    if(account !== ui.account) return res ?? {ok:false,code:'AUTH'};
     entry.busy = false;
     if (!res || !res.ok) {
       const code = res?.code ?? 'STORAGE';
@@ -215,8 +224,7 @@ export function mount(root, store) {
     /** Ask for confirmation if the day changed while a form was open (A10). Returns target date or null if waiting. */
     confirmDate(formId) {
       const sh = ui.sheet;
-      if (!sh || !sh.followToday) return sh?.formDate ?? selectedDate();
-      if (sh.formDate === today()) return sh.formDate;
+      if (!sh || sh.openedOn === today()) return sh?.formDate ?? selectedDate();
       const fm = form(formId);
       if (fm._dateChoice) return fm._dateChoice;
       fm._askDate = true; render();
@@ -374,6 +382,8 @@ export function mount(root, store) {
     const accountKey = st.auth === 'signedOut' ? null : `${st.mode}:${st.email ?? 'local'}`;
     if (accountKey !== ui.account) {
       // user switch or sign-out: drop everything that belonged to the old session
+      for(const saved of ui.sessionSaving?.values() ?? []) clearTimeout(saved.timer);
+      ui.sessionSaving=new Map();
       const keepFocus = ui.focusKey;
       Object.assign(ui, freshUi(), {account: accountKey, focusKey: keepFocus});
     }
@@ -386,12 +396,12 @@ export function mount(root, store) {
     if (st.auth === 'signedOut') content = loginScreen(st);
     else {
       s = snap();
-      if (!s || (st.phase === 'loading' && !ui.loaded)) content = loadingScreen();
+      if (!s || (!s.day && s.error !== 'CORRUPT') || (st.phase === 'loading' && !ui.loaded)) content = h('main', {class:'stack'}, loadingScreen(), st.error && h('p', {role:'alert'}, f.errorText(st.error)), st.error && ctx.btn('Erneut laden', () => store.refresh(), {'data-key':'load-retry'}));
       else {
         ui.loaded = true;
         if (ui.lastToday && s.today !== ui.lastToday && ui.date == null) announce('Neuer Tag. Die Tageslisten sind wieder frei.');
         ui.lastToday = s.today;
-        if (s.error) content = recoveryScreen(s);
+        if (s.error === 'CORRUPT') content = recoveryScreen(s);
         else if (needsSetup(s) && VIEWS.setup) content = VIEWS.setup(ctx, s, {initial: true});
         else {
           const fn = VIEWS[ui.view] ?? VIEWS.today;
@@ -416,9 +426,13 @@ export function mount(root, store) {
   function cssEscape(s) { return globalThis.CSS?.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'); }
   function needsSetup(s) {
     if (ui.skipSetup) return false;
-    return !s.movement || s.movement.settings == null;
+    const current=todaySnap() ?? s;
+    return current.profile?.setupComplete === false || !current.movement || current.movement.settings == null;
   }
-  ctx.skipSetup = () => { ui.skipSetup = true; ui.view = 'today'; render(); };
+  ctx.skipSetup = async () => {
+    if(store.editablePlan){const t=todaySnap();const r=await run('setup-skip','PLAN',{profile:{...t.profile,setupComplete:true},plan:t.plan},{quiet:true,date:today()});if(!r.ok)return;}
+    ui.skipSetup = true; ui.view = 'today'; render();
+  };
 
   // ---- lifecycle ----
   const unsub = store.subscribe(schedule);
@@ -434,6 +448,8 @@ export function mount(root, store) {
   render();
 
   return function unmount() {
+    ui.disposed=true;
+    for(const saved of ui.sessionSaving?.values() ?? []) clearTimeout(saved.timer);
     unsub();
     for (const t of timers) clearTimeout(t);
     document.removeEventListener('visibilitychange', onVisible);

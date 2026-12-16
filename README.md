@@ -1,5 +1,7 @@
 # Pulse 1.0 – integrierter privater Test
 
+**Exercise Engine:** Auf `feature/pulse-exercise-engine` verfügbar: [verbindlicher API-Vertrag](contract/exercise-api.md), [Quellen und Offlinebetrieb](docs/exercise-sources.md), [Übergabe und Tests](tests/integration/EXERCISE-REPORT.md). Die neue Engine verändert Claudes Frontend nicht; dessen Anbindung erfolgt über `createExerciseEngine({store})`.
+
 Branch `integration/pulse-1`, Arbeitskopie `C:/Users/Marvin/Downloads/Pulse-Handoff/Pulse-integration`. Core und Frontend sind über den echten Store verbunden. Ohne Konfigurationsdatei startet ausdrücklich der lokale Modus; keine Demodaten, kein Mock, kein automatischer Cloud-Fallback.
 
 **Aktueller Cloud-/Registrierungsstand:** Beide Signup-Branches sind integriert. Die echte Projektkonfiguration liegt nur in der ignorierten `dist/config.local.js`. Registrierung, Bestätigung, Login, Speicherung, unabhängiges Laden und Logout wurden am freigegebenen Projekt getestet. Details: [aktualisierter Testbericht](tests/integration/SIGNUP-REPORT.md).

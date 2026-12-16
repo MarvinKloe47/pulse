@@ -1,0 +1,276 @@
+{
+  "date": "2026-12-16T08:49:03.247Z",
+  "sourceCommit": "995b529caa927550a16b744ca1980a713dff55bb",
+  "stats": {
+    "startTime": "2026-12-16T08:47:45.796Z",
+    "duration": 63830.242,
+    "expected": 42,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "tests": [
+    {
+      "name": "real exercise engine persists draft and timer, serves licensed images and works offline",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "real exercise engine persists draft and timer, serves licensed images and works offline",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "two real tabs retain autosave input after refresh and reject concurrent overwrite",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "two real tabs retain autosave input after refresh and reject concurrent overwrite",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "real store onboarding, water/protein, undo, reload and clean restart",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "real store onboarding, water/protein, undo, reload and clean restart",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "all existing mock browser scenarios",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": [
+        {
+          "type": "mock-scenarios",
+          "description": "40"
+        }
+      ]
+    },
+    {
+      "name": "all existing mock browser scenarios",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": [
+        {
+          "type": "mock-scenarios",
+          "description": "40"
+        }
+      ]
+    },
+    {
+      "name": "full real UI day: inventory, routine, own exercise, template, physio and week",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "full real UI day: inventory, routine, own exercise, template, physio and week",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "real export, invalid import rejection, confirmed reset and import restore",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "real export, invalid import rejection, confirmed reset and import restore",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "real storage failure retains form and confirmed values, retry saves once",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "real storage failure retains form and confirmed values, retry saves once",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "HTTP-compatible IndexedDB lock: two tabs CAS and duplicate ID without lost updates",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "HTTP-compatible IndexedDB lock: two tabs CAS and duplicate ID without lost updates",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "midnight confirmation preserves selected past date and starts a clean new day",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "midnight confirmation preserves selected past date and starts a clean new day",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "320/390/430px, 200 percent text, reduced motion and keyboard navigation",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "320/390/430px, 200 percent text, reduced motion and keyboard navigation",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "prepared cloud configuration presents login without using local state",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "prepared cloud configuration presents login without using local state",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "intentional backfill through week writes yesterday without shifting today",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "intentional backfill through week writes yesterday without shifting today",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup confirmation keeps private data inaccessible and clears password inputs",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup confirmation keeps private data inaccessible and clears password inputs",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup password mismatch never reaches auth and clears both fields",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup password mismatch never reaches auth and clears both fields",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup immediate session initializes an empty profile then logs out cleanly",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup immediate session initializes an empty profile then logs out cleanly",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup disabled is explained without opening private data",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup disabled is explained without opening private data",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup rate is explained without opening private data",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup rate is explained without opening private data",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup weak is explained without opening private data",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup weak is explained without opening private data",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup network is explained without opening private data",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "signup network is explained without opening private data",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "confirmation tokens are removed from URL without creating a session",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "confirmation tokens are removed from URL without creating a session",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "explicit local mode works independently of configured cloud project",
+      "project": "chromium",
+      "status": "passed",
+      "annotations": []
+    },
+    {
+      "name": "explicit local mode works independently of configured cloud project",
+      "project": "webkit",
+      "status": "passed",
+      "annotations": []
+    }
+  ]
+}

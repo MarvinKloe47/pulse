@@ -12,7 +12,7 @@ createServer(async(req,res)=>{
  if(!['GET','HEAD'].includes(req.method)){res.writeHead(405).end();return;}
  try{
   let pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
-  if(pathname==='/'){res.writeHead(302,{Location:'/dist/index.html'}).end();return;}
+  if(pathname==='/'){res.writeHead(302,{Location:'/dist/index.html'+new URL(req.url,'http://localhost').search}).end();return;}
   if(pathname==='/dist/')pathname='/dist/index.html';
   if(!/^\/(dist|tests)\//.test(pathname)||pathname.includes('\0')||/(^|[\/\\])(\.|node_modules|.*\.bundle)/.test(pathname)){res.writeHead(403).end();return;}
   const target=await realpath(resolve(root,'.'+pathname));
@@ -20,6 +20,6 @@ createServer(async(req,res)=>{
   const content=await readFile(target);res.writeHead(200,{'Content-Type':types[extname(target)]??'application/octet-stream'});res.end(req.method==='HEAD'?undefined:content);
  }catch{res.writeHead(404).end('Not found');}
 }).listen(port,host,()=>{
- console.log(`Pulse: http://localhost:${port}/`);
+ console.log(`Pulse: http://127.0.0.1:${port}/`);
  if(host==='0.0.0.0')for(const values of Object.values(networkInterfaces()))for(const ip of values??[])if(ip.family==='IPv4'&&!ip.internal)console.log(`WLAN/LAN: http://${ip.address}:${port}/`);
 });

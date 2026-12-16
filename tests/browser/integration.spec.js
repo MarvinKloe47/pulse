@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 const key=(page,k)=>page.locator(`[data-key="${k}"]`);
 async function snapshot(page,date){return page.evaluate(async date=>{const {createStore}=await import('/dist/core/store.js');const s=await createStore({mode:'local'});const r=s.read(date);s.dispose();return r;},date);}
-async function start(page){await page.goto('/');await expect(key(page,'setup-save')).toBeVisible();}
+async function start(page){await page.goto('/?mode=local');await expect(key(page,'setup-save')).toBeVisible();}
 async function skip(page){await start(page);await key(page,'setup-later').click();await expect(key(page,'plus-water')).toBeVisible();}
 test('real store onboarding, water/protein, undo, reload and clean restart',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
@@ -75,7 +75,7 @@ test('real storage failure retains form and confirmed values, retry saves once',
 });
 test('HTTP-compatible IndexedDB lock: two tabs CAS and duplicate ID without lost updates',async({page,context})=>{
  await context.addInitScript(()=>Object.defineProperty(navigator,'locks',{value:undefined,configurable:true}));
- await skip(page);const second=await context.newPage();await second.goto('/');await expect(key(second,'plus-water')).toBeVisible();
+ await skip(page);const second=await context.newPage();await second.goto('/?mode=local');await expect(key(second,'plus-water')).toBeVisible();
  for(const p of [page,second])await p.evaluate(async()=>{
   const {createStore}=await import('/dist/core/store.js');window.testStore=await createStore({mode:'local'});window.testCommand={id:crypto.randomUUID(),revision:testStore.read().revision,date:testStore.read().date,type:'ADD',payload:{entry:{id:crypto.randomUUID(),kind:'water',amount:500,time:null,note:''}}};
  });

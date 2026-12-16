@@ -1,27 +1,39 @@
 # Separates Supabase-Testprojekt
 
-Hier wurde kein externes Projekt verbunden und keine Migration extern ausgeführt. Nur in einem ausdrücklich freigegebenen, entbehrlichen Testprojekt anwenden, niemals im Bestandsprojekt oder in Produktion.
+Aktuelles freigegebenes Projekt: `https://enqennbghqoorlkcodvb.supabase.co`. Migration und RLS-Prüfungen waren laut Projektinhaber bereits erfolgreich. **Nicht erneut migrieren und keine bestehenden Cloud-Daten löschen.** Die aktuelle Integration verwendet nur Publishable Key und normale Auth-/RLS-geschützte Clientzugriffe. Kein Produktivdeployment.
 
 ## Integriertes Frontend konfigurieren
 
-Nach Projektfreigabe und SQL-/RLS-Prüfung:
+Die echte lokale Konfiguration ist bereits eingerichtet; für weitere Arbeitskopien:
 
 1. Im Projekt die HTTPS-Projekt-URL und den Publishable Key (`sb_publishable_…`) ermitteln. Kein Secret-/Service-Role-Key und kein Datenbankpasswort.
 2. `dist/config.example.js` nach `dist/config.local.js` kopieren. Eine vorhandene Datei vorher prüfen, nicht blind überschreiben. Diese Datei ist in `.gitignore` ausgeschlossen.
 3. Nur `options.config.url` und `options.config.publishableKey` ersetzen; `options.mode` bleibt `supabase`. Keine anderen Konfigurationsfelder werden akzeptiert.
-4. Anwendung über `http://localhost:5174/` am PC oder über HTTPS öffnen. Der HTTP-WLAN-Test mit IP-Adresse bleibt dem lokalen Modus vorbehalten; Cloudlogin wird dort nicht gestartet. Bei fehlerhafter Cloudkonfiguration kein lokaler Ersatz.
+4. Cloud über `http://127.0.0.1:5174/?mode=supabase` am PC oder über HTTPS öffnen. `?mode=local` ist eine separate Wahl, kein Cloud-Fallback. HTTP-WLAN mit LAN-IP bleibt dem lokalen Modus vorbehalten.
 5. Mit dem bestätigten Pilotkonto anmelden. Ein vollständiger Browserneustart erfordert erneut Login, weil Tokens ausschließlich im Arbeitsspeicher liegen. Nach Login wird nur die eigene Zeile geladen, bei erfolgreichem Lesen ohne Treffer angelegt.
 6. Zwei-Geräte-Test mit derselben bereitgestellten HTTPS-Testadresse und demselben Konto; Konto B für Trennung. Lokale Daten auf PC/iPhone sind dagegen getrennt und werden niemals automatisch in Cloud übertragen. Import erst nach Vorschau und Bestätigung des Zielkontos.
 
 Ohne `config.local.js` wählt das eingecheckte `dist/config.js` ausdrücklich `local`. Zum Rückweg die Cloudkonfiguration außerhalb des Builds sichern und entfernen, dann neu laden. Bestehende Cloudzustände werden dadurch nicht gelöscht. Passwörter weder in Konfiguration noch Testprotokoll schreiben.
 
-1. Eigenes Testprojekt anlegen, EU-Region bevorzugen. Öffentliche Neuanmeldung deaktivieren. Zwei unterschiedliche bestätigte Testkonten A/B vorab einrichten; kein Mail-Link-Login nötig. Nur synthetische Testdaten verwenden.
-2. Projektidentität prüfen und die ausdrückliche Freigabe für genau dieses Projekt dokumentieren. Im SQL-Editor dieses Projekts `001_pulse_state.sql` anwenden. Kein Deploymentskript führt dies automatisch aus. Bei vorhandener Tabelle abbrechen und Bestand prüfen.
-3. `verify_policies.sql` ausführen. Erzwungene RLS, vier Policies für authenticated, keine Tabellenrechte für anon/PUBLIC. Eigentümerprüfung für SELECT/DELETE in USING, INSERT in WITH CHECK, UPDATE in beidem. Der Revisions-/Zeitstempeltrigger ist SECURITY INVOKER, kein frei ausführbarer privilegierter RPC.
-4. Nur URL und Publishable Key in die Browserkonfiguration eintragen. Das SDK ist lokal gebündelt. Passwörter und Bearer-Tokens weder in Konfiguration noch Git/Chat/Logs schreiben. Sitzungen bleiben im Arbeitsspeicher. Auth-, Datenbank- und Site-Zugang sind unabhängig.
-5. Zwei leere, entbehrliche Konten für den Cloudtest verwenden. Er bricht ab, sobald eines schon Daten besitzt. Er erzeugt nur synthetische eigene Zeilen und löscht sie im Cleanup. Bei Prozessabbruch vor Cleanup diese Testzeilen manuell prüfen/entfernen.
+## Registrierung und Bestätigung
+
+Read-only geprüft: Auth-Einstellungen HTTP 200, E-Mail-Provider aktiv, Registrierung erlaubt, E-Mail-Bestätigung erforderlich. Diese Einstellungen wurden nicht verändert. `signUp(email,password)` hält ohne Session die App abgemeldet; erst nach Bestätigung und Passwortlogin werden eigene Daten geladen. Passwortwiederholung, mindestens acht Zeichen, klare Meldungen für Rate Limit, schwaches Passwort, deaktivierte Registrierung, Mailbeschränkung und unbestätigte E-Mail sind integriert.
+
+Für Bestätigungslinks später im Supabase-Dashboard die Site URL und erlaubten Redirect-URLs passend zur privaten Testadresse kontrollieren, etwa `http://127.0.0.1:5174/dist/index.html?mode=supabase`. Kein automatischer Dashboard-/Auth-Settings-Schreibzugriff wurde vorgenommen. Ein Bestätigungslink kann die E-Mail bereits bestätigen, auch wenn seine anschließende Zielseite nicht erreichbar ist; danach die Pulse-URL direkt öffnen und anmelden. URL-Fragmente mit Sessiontokens werden von Pulse entfernt; kein automatischer Login daraus.
+
+Die SQL-Dateien bleiben unveränderte Referenz. Ihre Regressionstests laufen ausschließlich in PostgreSQL im Arbeitsspeicher. Bestehende externe Tabelle, Policies und Daten werden nicht migriert, zurückgesetzt oder importiert.
+
+## Nicht destruktive Live-Nachweise
+
+- `scripts/check-live-signup.mjs --register-approved-email`: nur nach ausdrücklicher Freigabe; kein Teil des normalen Testlaufs, keine erneute Anmeldungsmail für bereits bestätigte Konten erforderlich.
+- `scripts/check-live-roundtrip.mjs --append-approved-test-entry`: explizit opt-in, ergänzt genau einen markierten 1-ml-Eintrag, vergleicht vorhandene Daten im Arbeitsspeicher und lädt in einer unabhängigen Sitzung. Keine Bereinigung/Löschung. Nicht unbedacht wiederholen, da ein neuer Testeintrag entsteht.
+- `scripts/check-live-browser.mjs --read-approved-account`: echte UI-Anmeldung/Laden/Abmeldung in Chromium und WebKit, ohne Screenshots, Traces, Passwörter oder Gesundheitsdaten zu protokollieren. Eine neue Einrichtung kann ausdrücklich übersprungen werden.
+
+Die lokalen Zugangsdaten sind Windows-verschlüsselt, von Git ausgeschlossen und nicht über den Pulse-Server erreichbar. Die normalen Regressionstests verwenden ausschließlich synthetische Daten und Auth-Testdoubles.
 
 ## Cloudtest bewusst freischalten
+
+**Historische destruktive Prüfung: im aktuellen Projekt nicht freischalten.** Sie bleibt zusätzlich durch `PULSE_ALLOW_DISPOSABLE_DELETES=yes` gesperrt. Der aktuelle Auftrag verbietet bestehende Daten zu löschen; hierfür wurden stattdessen die obigen Live-Prüfungen ohne DELETE eingesetzt. Die folgende Tabelle dient nur als Referenz für ein künftig ausdrücklich freigegebenes Wegwerfprojekt.
 
 In einer privaten zugelassenen Prozessumgebung setzen, nicht in eine eingecheckte Datei:
 

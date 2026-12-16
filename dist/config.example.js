@@ -3,5 +3,5 @@
 // service-role keys, database credentials or access/refresh tokens.
 export const options = {
  mode:'supabase',
- config:{url:'https://PROJECT.supabase.co',publishableKey:'sb_publishable_REPLACE'}
+ config:{url:'https://enqennbghqoorlkcodvb.supabase.co',publishableKey:'sb_publishable_REPLACE'}
 };

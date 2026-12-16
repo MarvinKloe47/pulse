@@ -8,6 +8,10 @@
  <link rel="stylesheet" href="./ui/app.css">
 </head>
 <body style="margin:0;background:#17171d;color:#fafaf6;font-family:system-ui">
+ <nav id="storage-mode" aria-label="Speichermodus" style="max-width:520px;margin:auto;padding:12px 18px;display:flex;gap:12px;flex-wrap:wrap">
+  <a href="?mode=local" data-mode="local" style="color:#84daff;min-height:44px;display:inline-flex;align-items:center">Lokaler Modus</a>
+  <a href="?mode=supabase" data-mode="supabase" style="color:#d1fc65;min-height:44px;display:inline-flex;align-items:center">Supabase</a>
+ </nav>
  <div id="app" aria-live="off"><main style="padding:24px"><h1>pulse.</h1><p>Lädt …</p></main></div>
  <noscript>Bitte JavaScript aktivieren.</noscript>
  <script type="module" src="./main.js"></script>

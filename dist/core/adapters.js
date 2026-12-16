@@ -30,7 +30,7 @@ export async function supabaseAdapter(config, injectedClient) {
     throw Object.assign(new Error('Expected URL and publishable key'), {code:'CONFIG'});
   const client = injectedClient ?? (await import('./vendor/supabase.js')).createClient(config.url,config.publishableKey,
     {auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
-  const unwrap = ({data,error}) => { if (error) throw Object.assign(new Error('Backend request failed'), {code: error.code === '42501' ? 'FORBIDDEN' : error.status === 401 || error.status === 400 && /credentials|password|login/i.test(error.message??'') ? 'AUTH' : error.code?.startsWith('23') ? 'INVALID' : 'NETWORK'}); return data; };
+  const unwrap = ({data,error}) => { if (error) throw Object.assign(new Error('Backend request failed'), {code: error.code === 'email_not_confirmed' ? 'EMAIL_UNCONFIRMED' : error.code === '42501' ? 'FORBIDDEN' : error.status === 401 || error.status === 400 && /credentials|password|login/i.test(error.message??'') ? 'AUTH' : error.code?.startsWith('23') ? 'INVALID' : 'NETWORK'}); return data; };
   return {
     client,
     async load(uid) { return unwrap(await client.from('pulse_state').select('*').eq('user_id',uid).maybeSingle()); },

@@ -310,7 +310,7 @@ export function mount(root, store) {
         signup ? labeled('Passwort wiederholen', h('input', {type:'password', name:'repeat', autocomplete:'new-password', required:true, 'data-key':'login.repeat'})) : null,
         ctx.errorFor(key),
         h('button', {type: 'submit', class: 'primary full', disabled: busy, 'data-key': 'login-submit'}, busy ? 'Bitte warten …' : signup ? 'Konto erstellen' : 'Anmelden')),
-      typeof store.signUp === 'function' ? h('button', {type:'button', class:'full', disabled:busy, onClick:toggle}, signup ? 'Zurück zur Anmeldung' : 'Konto erstellen') : null);
+      st.mode==='supabase' && typeof store.signUp === 'function' ? h('button', {type:'button', class:'full', disabled:busy, onClick:toggle,'data-key':'auth-toggle'}, signup ? 'Zurück zur Anmeldung' : 'Konto erstellen') : null);
   }
 
   function recoveryScreen(s) {

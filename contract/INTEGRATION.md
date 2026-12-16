@@ -2,6 +2,12 @@
 
 Stand: 16.12.2026 auf `integration/pulse-1`. Ergänzt den Releasevertrag in `contract/README.md` und löst die acht Annahmen aus `tests/ui/README.md`.
 
+## Ergänzung: Registrierung
+
+`await store.signUp(email,password)` liefert `{ok:true,confirmationRequired:true}` ohne Session oder nach sofortiger Freigabe `{ok:true}` mit geladenem eigenen Profil. Ohne bestätigte Session keine Zeile anlegen und keine privaten Daten zeigen. Zusätzlich mögliche Codes: RATE_LIMIT, SIGNUP_DISABLED, WEAK_PASSWORD, INVALID_EMAIL, MAIL_RESTRICTED, SIGNUP_FAILED und NETWORK. Login mit noch nicht bestätigter Adresse liefert EMAIL_UNCONFIRMED. Doppelte laufende Anfragen werden abgewiesen; Logout während der Anfrage verwirft die verspätete Antwort. Passwörter bleiben weder in Storestatus noch Persistenz/Export.
+
+Die UI unterstützt Anmelden/Konto erstellen mit Passwortwiederholung. Nach Mailbestätigung erfolgt der bewusste Passwortlogin. Der lokale Modus registriert keine Konten. `?mode=local` und `?mode=supabase` wählen den Speicher getrennt; die Startseitenweiterleitung erhält diesen Parameter. Die echte Projektkonfiguration bleibt in `config.local.js` außerhalb von Git.
+
 | Annahme | Tatsächlich implementierter Vertrag |
 |---|---|
 | 1: EXERCISE_SAVE / TEMPLATE_SAVE | Payload ist direkt das jeweilige Objekt. Keine Hülle `{exercise}` bzw. `{template}`. |

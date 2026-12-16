@@ -129,6 +129,7 @@ export const ERROR_TEXT = {
   EXPIRED: 'Rückgängig ist nicht mehr möglich. Bitte im Verlauf korrigieren.',
   STOCK_LOW: 'Nicht genug Vorrat erfasst. Bitte Bestand zählen oder als unbekannt markieren.',
   AUTH: 'Anmeldung fehlgeschlagen. Bitte E-Mail und Passwort prüfen.',
+  EMAIL_UNCONFIRMED: 'Bitte bestätige zuerst deine E-Mail-Adresse. Prüfe auch den Spamordner und melde dich danach an.',
   NETWORK: 'Keine Verbindung. Nichts wurde gespeichert – bitte erneut versuchen.',
   CONFIG: 'Die App ist nicht richtig eingerichtet. Bitte Konfiguration prüfen.',
   FORBIDDEN: 'Kein Zugriff auf diese Daten.'

@@ -5,7 +5,9 @@ import {createClient} from '../../dist/core/vendor/supabase.js';
 import {empty,localDate} from '../../dist/core/model.js';
 // NEVER load a developer .env file automatically, or print responses/session objects.
 const env=process.env, url=env.PULSE_TEST_URL;
-const approved=Boolean(url&&env.PULSE_APPROVED_TEST_URL===url&&env.PULSE_TEST_KEY&&env.PULSE_A_EMAIL&&env.PULSE_A_PASSWORD&&env.PULSE_B_EMAIL&&env.PULSE_B_PASSWORD);
+// This historical destructive disposable-project probe is NEVER enabled by
+// ordinary login credentials; the current signup integration forbids deletes.
+const approved=Boolean(env.PULSE_ALLOW_DISPOSABLE_DELETES==='yes'&&url&&env.PULSE_APPROVED_TEST_URL===url&&env.PULSE_TEST_KEY&&env.PULSE_A_EMAIL&&env.PULSE_A_PASSWORD&&env.PULSE_B_EMAIL&&env.PULSE_B_PASSWORD);
 test('P02/P03/P09: two real sessions, anonymous denial and CAS', {skip:!approved},async()=>{
  const make=()=>createClient(url,env.PULSE_TEST_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  const a=make(),b=make(),anon=make();

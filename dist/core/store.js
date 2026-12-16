@@ -18,7 +18,7 @@ export async function createStore({mode,config,storage,client,clock=()=>new Date
   const serial=fn=>{const task=queue.then(()=>locked(fn));queue=task.catch(()=>{});return task;};
   const checkRow=r=>{try{assert(r&&r.user_id===uid&&r.schema_version===1 && Number.isSafeInteger(r.revision)&&r.revision>=1);validateState(r.payload);return r;}catch{fail('CORRUPT');}};
   const errorResult=e=>{
-    const known=['AUTH','CONFIG','FORBIDDEN','INVALID','FUTURE','CONFLICT','STORAGE','CORRUPT','EXPIRED','STOCK_LOW','NETWORK'];
+    const known=['AUTH','EMAIL_UNCONFIRMED','CONFIG','FORBIDDEN','INVALID','FUTURE','CONFLICT','STORAGE','CORRUPT','EXPIRED','STOCK_LOW','NETWORK'];
     const code=known.includes(e.code)?e.code:e instanceof SyntaxError?'CORRUPT':mode==='local'?'STORAGE':'NETWORK';
     if(code==='CORRUPT'){row=null;if(mode==='local'){try{raw=adapter.storage.getItem('pulse2')??raw;}catch{}}}
     status({phase:code==='CONFLICT'?'conflict':code==='NETWORK'?'offline':'ready',error:code});return {ok:false,code};
@@ -139,7 +139,7 @@ export async function createStore({mode,config,storage,client,clock=()=>new Date
             error.code==='weak_password'?'WEAK_PASSWORD':
             error.code==='email_address_invalid'?'INVALID_EMAIL':
             error.code==='email_address_not_authorized'?'MAIL_RESTRICTED':
-            error.status===0?'NETWORK':'SIGNUP_FAILED';
+            error.status===0||error.status>=500||error.name==='AuthRetryableFetchError'?'NETWORK':'SIGNUP_FAILED';
           status({phase:'ready',error:code});
           return {ok:false,code};
         }

@@ -1,0 +1,20 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Isolated signup boundary test</title><div id="app"></div>
+<script type="module">
+import {createStore} from '/dist/core/store.js';
+import {mount} from '/dist/ui/app.js';
+import {fakeBackend} from './fake-supabase.mjs';
+const scenario=new URLSearchParams(location.search).get('scenario')??'pending';
+const backend=fakeBackend(),client=backend.client();let calls=0;
+client.auth.signUp=async({email,password})=>{
+ calls++;await new Promise(r=>setTimeout(r,20));
+ if(scenario==='network')throw new Error('simulated network');
+ if(scenario==='disabled')return {error:{code:'signup_disabled',status:400}};
+ if(scenario==='rate')return {error:{status:429}};
+ if(scenario==='weak')return {error:{code:'weak_password',status:422}};
+ if(scenario==='immediate')return client.auth.signInWithPassword({email,password});
+ return {data:{user:{id:'a',email},session:null}};
+};
+const store=await createStore({mode:'supabase',config:{url:'https://test.invalid',publishableKey:'sb_publishable_fake'},client});
+const unmount=mount(document.querySelector('#app'),store);
+window.signupTest={store,backend,calls:()=>calls,dispose:()=>{unmount();store.dispose();}};
+</script></html>

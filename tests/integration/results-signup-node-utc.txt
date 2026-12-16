@@ -1,0 +1,66 @@
+
+> test
+> node --test tests/core/*.test.mjs tests/integration/*.test.mjs tests/ui/*.test.mjs
+
+✔ five quests per day, 5000 XP level 11, no bonus for extra amount, remove last qualifying record (191.1097ms)
+✔ neutral paused days, missed planned day breaks streak, historic plan and no-data summaries (4.0252ms)
+✔ all four sport/physio combinations and preservation of old plans (1.3594ms)
+✔ DST dates stay local; future snapshots have no observations (1.3133ms)
+✔ confirmed water, reload, duplicate ID, conflict and undo (24.7129ms)
+✔ P05: decimal stock, duplicate ID, edit, withdrawal, skip, restock, reload and inventory cutoff (40.0134ms)
+✔ piece fractions, unit change with history, unknown stock and stock undo (5.4981ms)
+✔ P06: routine persists progress, optional steps, XP revoked and plan history frozen (5.6759ms)
+✔ P07/P08: draft, immutable template, completed session, reuse empty values and pain zero (6.6323ms)
+✔ P10/A11: actual supplied pulse1 fixture migrates once, preserves orphan checks and original (2.7843ms)
+✔ confirmed replace, target account, backup, strict import rejection, reset clears legacy (2.9087ms)
+✔ corrupt storage only permits raw export, confirmed recovery; storage quota keeps old data (0.806ms)
+✔ stale tab reloads rather than overwrites; immutable snapshots and future denial (1.1471ms)
+✔ XP ceiling, removing last entry, idempotency after undo, rest and midnight confirmation (1.942ms)
+✔ signup validates before SDK call; local mode never registers (2.8679ms)
+✔ pending signup does not initialize a row and concurrent double submit is rejected (0.4499ms)
+✔ logout while signup is pending cannot restore a session or private row (0.4308ms)
+✔ signup error INVALID_EMAIL (0.9071ms)
+✔ signup error NETWORK (0.1665ms)
+✔ signup error NETWORK (0.1496ms)
+✔ signup error SIGNUP_FAILED (0.1863ms)
+✔ unconfirmed email login is explained without reporting network failure (0.4645ms)
+✔ confirmation pending keeps profile inaccessible (4.5091ms)
+✔ immediate login initializes profile (5.213ms)
+✔ RATE_LIMIT (0.51ms)
+✔ SIGNUP_DISABLED (0.2585ms)
+✔ WEAK_PASSWORD (0.1913ms)
+✔ MAIL_RESTRICTED (0.1636ms)
+✔ network failure permits retry (0.2062ms)
+✔ P01/P03 SDK contract: signed out, login, invalid login, switch, logout isolation (25.8689ms)
+✔ P09 SDK contract: revision CAS, timeout after commit and repeat are idempotent (2.2052ms)
+✔ P09 SDK contract: failed write retains confirmed state and pending command, no local fallback (1.5587ms)
+✔ read failure never initializes an empty cloud profile (0.5428ms)
+✔ late read after logout cannot restore private data (4.7125ms)
+✔ createStore rejects implicit mode, privileged keys and extra config fields (0.8597ms)
+✔ late timeout reconciliation never offers undo that could erase a newer revision (1.1188ms)
+✔ logout waits for outstanding SDK login and clears its eventual session (0.7395ms)
+✔ confirmed cloud RESET deletes only own expected revision and ends local session (1.658ms)
+﹣ P02/P03/P09: two real sessions, anonymous denial and CAS (0.6525ms) # SKIP
+✔ complete local core day, reload, next-day empty lists with stock and templates retained (40.6343ms)
+✔ editable plan retains other weekdays; immutable daily snapshot is independent (21.2018ms)
+✔ entry.details alias, unfinished title, explicit template metadata, SESSION_STOP and undo (8.105ms)
+✔ numeric DOMException code maps to STORAGE; recoverable error never marks payload corrupt (1.0767ms)
+✔ legacy supplement without quantity can be skipped without invented stock consumption (1.3974ms)
+✔ paused list areas are excluded from weekly planned/completed counts (2.2147ms)
+✔ SQL migration and real PostgreSQL RLS in isolated in-memory test database (926.1455ms)
+✔ litres input: comma decimal, whole litres, invalid values (A17) (1.5406ms)
+✔ positive whole amounts: rejects empty, negative, decimals, over max (0.2081ms)
+✔ decimal strings for stock and kg use a dot and at most three decimals (0.2452ms)
+✔ pain values: empty is unknown, 0 is a value, 11 is rejected (A08) (0.7404ms)
+✔ local calendar helpers are DST-safe and Monday-based (0.2979ms)
+✔ display: real values stay visible, bar ratio is clamped (14.8007ms)
+✔ every contract error code has a calm German message (0.2609ms)
+✔ uuid is RFC 4122 v4 shaped (1.5936ms)
+ℹ tests 54
+ℹ suites 0
+ℹ pass 53
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 1102.1416
